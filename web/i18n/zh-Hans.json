@@ -65,7 +65,7 @@
   "toolbar.mouseAria": "切换鼠标按键条",
   "gameMouse.label": "游戏鼠标",
   "gameMouse.title": "适用于 3D 游戏的无限鼠标移动",
-  "gameMouse.hint": "按 {key} 释放鼠标",
+  "gameMouse.hint": "按 {key} 释放或重新锁定鼠标",
   "gameMouse.releaseKey": "游戏鼠标释放键",
   "gameMouse.pressKey": "请按键…",
   "toolbar.keys": "键盘",

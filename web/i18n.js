@@ -1,4 +1,4 @@
-export const I18N_VERSION = 'bb263490d91a';
+export const I18N_VERSION = '474c7ad73561';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -84,7 +84,7 @@ const EN_DICT = {
   "toolbar.mouseAria": "Toggle mouse buttons",
   "gameMouse.label": "Game mouse",
   "gameMouse.title": "Endless mouse movement for 3D games",
-  "gameMouse.hint": "{key} releases the mouse",
+  "gameMouse.hint": "{key} releases or captures the mouse",
   "gameMouse.releaseKey": "Game mouse release key",
   "gameMouse.pressKey": "Press a key…",
   "toolbar.keys": "Keys",

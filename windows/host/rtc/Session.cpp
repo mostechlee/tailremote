@@ -148,7 +148,9 @@ void Session::onTargetBitrateCb(void* ud, uint32_t bps) {
 void Session::onDataChannelOpenCb(void* ud, const char* label) {
     auto* self = static_cast<Session*>(ud);
     if (label && std::strcmp(label, "mouse") == 0) return;
-    self->dcOpen_.store(true, std::memory_order_release);
+    self->dcOpen_.store(true);
+    // Capture starts before the channel opens, so a game's hidden cursor may already be known.
+    self->sendCursorShape(self->cursorShape_.load());
 }
 
 void Session::onDataChannelMessageCb(void* ud, const uint8_t* data, size_t len) {
@@ -221,13 +223,9 @@ void Session::startVideoLocked(VideoCodec codec, H264Profile h264Profile, Captur
             sendBinary(frame, sizeof(frame));
         },
         [this](const char* shape) {
-            if (!shape) return;
-            const size_t slen = std::min<size_t>(std::strlen(shape), 255u);
-            std::vector<uint8_t> frame(2u + slen);
-            frame[0] = 0x11u;
-            frame[1] = static_cast<uint8_t>(slen);
-            if (slen > 0) std::memcpy(frame.data() + 2, shape, slen);
-            sendBinary(frame);
+            // Shapes are string literals. Store before checking dcOpen_ so the open callback cannot miss one.
+            cursorShape_.store(shape);
+            if (dcOpen_.load()) sendCursorShape(shape);
         },
         hdr);
     std::lock_guard lock(videoMutex_);
@@ -463,6 +461,16 @@ void Session::displayChanged() {
 void Session::sendMessage(const std::string& text) {
     if (!transport_ || !dcOpen_.load(std::memory_order_acquire)) return;
     tailrtc_send_datachannel(transport_, text.data(), text.size());
+}
+
+void Session::sendCursorShape(const char* shape) {
+    if (!shape) return;
+    const size_t slen = std::min<size_t>(std::strlen(shape), 255u);
+    std::vector<uint8_t> frame(2u + slen);
+    frame[0] = 0x11u;
+    frame[1] = static_cast<uint8_t>(slen);
+    if (slen > 0) std::memcpy(frame.data() + 2, shape, slen);
+    sendBinary(frame);
 }
 
 void Session::sendBinary(const uint8_t* data, size_t len) {

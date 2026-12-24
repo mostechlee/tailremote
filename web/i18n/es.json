@@ -65,7 +65,7 @@
   "toolbar.mouseAria": "Mostrar botones del ratón",
   "gameMouse.label": "Ratón de juego",
   "gameMouse.title": "Movimiento de ratón ilimitado para juegos 3D",
-  "gameMouse.hint": "{key} libera el ratón",
+  "gameMouse.hint": "{key} libera o captura el ratón",
   "gameMouse.releaseKey": "Tecla para liberar ratón",
   "gameMouse.pressKey": "Pulsa una tecla…",
   "toolbar.keys": "Teclas",

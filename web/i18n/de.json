@@ -65,7 +65,7 @@
   "toolbar.mouseAria": "Maustasten umschalten",
   "gameMouse.label": "Spielmaus",
   "gameMouse.title": "Unbegrenzte Mausbewegung für 3D-Spiele",
-  "gameMouse.hint": "{key} gibt die Maus frei",
+  "gameMouse.hint": "{key} gibt die Maus frei oder fängt sie ein",
   "gameMouse.releaseKey": "Spielmaus-Freigabetaste",
   "gameMouse.pressKey": "Taste drücken…",
   "toolbar.keys": "Tasten",

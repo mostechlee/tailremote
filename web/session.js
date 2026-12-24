@@ -611,7 +611,7 @@ export function initSession({
         displayID: display.id,
         fps: prefs.fps,
         audio: prefs.audio,
-        showCursor: false,
+        showCursor: Boolean(getInput?.()?.gameMouse.locked),
         clientId: getClientId(),
       };
       if (prefs.dataSaver) request.maxBitrateMbps = 3;
@@ -631,6 +631,7 @@ export function initSession({
       session.offerMaxSize = maxSize ? { maxWidth: maxSize.maxWidth, maxHeight: maxSize.maxHeight } : null;
       const answer = await api('/api/offer', 'POST', request);
       session.id = answer.sessionID;
+      session.hostCursor = request.showCursor;
       if (generation !== version) {
         retire(session);
         return;

@@ -11,8 +11,10 @@ export function createGameMouse({ stage, doc = document, onCapture, onRelease, o
   let releasing = false;
   // Once the user releases the mouse, only a click captures it again.
   let needsClick = true;
+  // Set by the release key: clicks go to the host until the key is pressed again.
+  let released = false;
 
-  const wantsCapture = () => armed && (!hostHidesCursor || hostCursor === 'none');
+  const wantsCapture = () => armed && !released && (!hostHidesCursor || hostCursor === 'none');
 
   async function requestLock() {
     try {
@@ -61,9 +63,22 @@ export function createGameMouse({ stage, doc = document, onCapture, onRelease, o
     // True when a click on the stage should capture the mouse instead of reaching the host.
     get wantsClick() { return supported && !locked && wantsCapture(); },
     capture,
-    releaseByUser: () => release(true),
+    get released() { return released; },
+    // Release key: free the mouse, e.g. for a menu, or capture it again.
+    toggle() {
+      if (locked) {
+        released = true;
+        release(true);
+      } else if (released) {
+        released = false;
+        needsClick = false;
+        capture();
+        onChange?.();
+      }
+    },
     setArmed(next) {
       armed = Boolean(next) && supported;
+      released = false;
       hostHidesCursor = armed && hostCursor === 'none';
       if (armed) capture();
       else release();
@@ -83,6 +98,7 @@ export function createGameMouse({ stage, doc = document, onCapture, onRelease, o
     reset() {
       hostCursor = 'default';
       hostHidesCursor = false;
+      released = false;
       release();
     },
   };

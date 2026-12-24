@@ -555,9 +555,9 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   let releaseCode = '';
   function hardwareKey(event) {
     const down = event.type === 'keydown';
-    if (down && !event.repeat && gameMouse.locked && matchesShortcut(event, getReleaseKey())) {
+    if (down && !event.repeat && (gameMouse.locked || gameMouse.released) && matchesShortcut(event, getReleaseKey())) {
       releaseCode = event.code;
-      gameMouse.releaseByUser();
+      gameMouse.toggle();
     }
     if (releaseCode && event.code === releaseCode) {
       // Keep key repeat and the matching keyup away from the host.

@@ -65,7 +65,7 @@
   "toolbar.mouseAria": "마우스 버튼 전환",
   "gameMouse.label": "게임 마우스",
   "gameMouse.title": "3D 게임용 무한 마우스 이동",
-  "gameMouse.hint": "{key}로 마우스 해제",
+  "gameMouse.hint": "{key}로 마우스 해제/잠금",
   "gameMouse.releaseKey": "게임 마우스 해제 키",
   "gameMouse.pressKey": "키를 누르세요…",
   "toolbar.keys": "키보드",

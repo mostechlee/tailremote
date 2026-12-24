@@ -321,12 +321,23 @@ inline void bgraToNv12Bt709Scaled(const uint8_t* bgra, int srcStride,
     }
 }
 
-inline bool isSystemCursorHidden(bool queryOk, uint32_t flags,
+// Games hide the cursor with ShowCursor(FALSE) or by selecting no cursor at all.
+inline bool isSystemCursorHidden(bool queryOk, uint32_t flags, bool hasCursor,
                                  bool interactiveSession, bool mousePresent) {
     constexpr uint32_t kCursorShowing = 0x00000001u;
     constexpr uint32_t kCursorSuppressed = 0x00000002u;
     return queryOk && interactiveSession && mousePresent &&
-           (flags & (kCursorShowing | kCursorSuppressed)) == 0u;
+           (flags & kCursorSuppressed) == 0u && ((flags & kCursorShowing) == 0u || !hasCursor);
+}
+
+// Other games select a fully transparent cursor. Pixels are 32-bit BGRA; `mask` is the AND mask
+// and `color` the color or XOR bitmap. A pixel shows if it is opaque or inverts the screen.
+inline bool isBlankCursorImage(const uint32_t* mask, const uint32_t* color, size_t count) {
+    constexpr uint32_t kRgb = 0x00FFFFFFu;
+    for (size_t i = 0; i < count; ++i) {
+        if ((color[i] >> 24) != 0u || (mask[i] & kRgb) == 0u || (color[i] & kRgb) != 0u) return false;
+    }
+    return count > 0;
 }
 
 inline const char* resolveCaptureErrorCode(bool sessionLocked) {

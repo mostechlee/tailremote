@@ -343,7 +343,29 @@ static void testBgraToNv12OddDimensionsAndSubsampling() {
     for (uint8_t v : guard) CHECK(v == 0x5A);
 }
 
+static void testHiddenCursorDetection() {
+    CHECK(isSystemCursorHidden(true, 0u, true, true, true));
+    CHECK(isSystemCursorHidden(true, 1u, false, true, true));
+    CHECK(!isSystemCursorHidden(true, 1u, true, true, true));
+    CHECK(!isSystemCursorHidden(true, 2u, false, true, true));
+    CHECK(!isSystemCursorHidden(true, 0u, false, true, false));
+    CHECK(!isSystemCursorHidden(true, 0u, false, false, true));
+    CHECK(!isSystemCursorHidden(false, 0u, false, true, true));
+
+    const uint32_t clearMask[2] = {0x00FFFFFFu, 0x00FFFFFFu};
+    const uint32_t opaqueMask[2] = {0x00FFFFFFu, 0u};
+    const uint32_t empty[2] = {0u, 0u};
+    const uint32_t alpha[2] = {0u, 0x01000000u};
+    const uint32_t inverted[2] = {0u, 0x00FFFFFFu};
+    CHECK(isBlankCursorImage(clearMask, empty, 2));
+    CHECK(!isBlankCursorImage(opaqueMask, empty, 2));
+    CHECK(!isBlankCursorImage(clearMask, alpha, 2));
+    CHECK(!isBlankCursorImage(clearMask, inverted, 2));
+    CHECK(!isBlankCursorImage(clearMask, empty, 0));
+}
+
 int main() {
+    testHiddenCursorDetection();
     testApple5kH264();
     testApple5kAnd6kHevc();
     testUltrawideAndStandardResolutions();

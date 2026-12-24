@@ -285,13 +285,42 @@ function startViewer() {
     button.hidden = touchViewer || !input?.gameMouse.supported;
     button.setAttribute('aria-pressed', String(Boolean(input?.gameMouse.armed)));
   }
+  const showGameMouseHint = () =>
+    transfer.showToast(t('gameMouse.hint', { key: shortcutLabel(getReleaseKey(), isMacClient) }), 6000);
+  // The browser hides its cursor during capture, so have the host draw its own for in-game menus.
+  const wantsHostCursor = () => (touchViewer && prefs.touch === 'touch') || Boolean(input?.gameMouse.locked);
+  async function syncHostCursor() {
+    const target = getCurrent();
+    if (!target || target.cursorSync) return;
+    target.cursorSync = true;
+    try {
+      while (getCurrent() === target && target.id && Boolean(target.hostCursor) !== wantsHostCursor()) {
+        if (target.switching) {
+          await target.switching;
+          continue;
+        }
+        const showCursor = wantsHostCursor();
+        await api('/api/sessions/' + encodeURIComponent(target.id) + '/stream', 'POST', { showCursor });
+        target.hostCursor = showCursor;
+      }
+    } catch {
+      // Retried on the next capture change.
+    } finally {
+      target.cursorSync = false;
+    }
+  }
+  function onGameMouseChange() {
+    refreshGameMouse();
+    if (input?.gameMouse.released) showGameMouseHint();
+    if (!touchViewer) syncHostCursor();
+  }
   $('gameMouse').onclick = () => {
     const enable = !input.gameMouse.armed;
     input.gameMouse.setArmed(enable);
     if (enable) {
       // Keyboard Lock only works in full screen; it lets the game receive Esc.
       if (document.fullscreenEnabled && !document.fullscreenElement) $('viewer').requestFullscreen().catch(() => {});
-      transfer.showToast(t('gameMouse.hint', { key: shortcutLabel(getReleaseKey(), isMacClient) }), 6000);
+      showGameMouseHint();
     }
     stage.focus({ preventScroll: true });
   };
@@ -467,16 +496,18 @@ function startViewer() {
           if (!isSelectionCurrent(generation) || getCurrent() !== prevSession) return;
         }
         const mode = streamMode(prefs);
+        const showCursor = wantsHostCursor();
         const switchReq = api('/api/sessions/' + encodeURIComponent(prevSession.id) + '/display', 'POST', {
           displayId: display.id,
           fps: mode.fps,
           maxBitrateMbps: mode.maxBitrateMbps,
           updateBitrate: true,
-          showCursor: touchViewer && prefs.touch === 'touch',
+          showCursor,
         });
         prevSession.switching = switchReq.catch(() => {});
         try {
           await switchReq;
+          prevSession.hostCursor = showCursor;
         } finally {
           if (prevSession.switching) prevSession.switching = null;
         }
@@ -639,7 +670,7 @@ function startViewer() {
     cancelPending: () => getCurrent()?.sendInput.cancelPending?.(),
     onBeforePaste: transfer.syncClipboardBeforePaste,
     onRemoteClipboardAction: transfer.noteRemoteClipboardAction,
-    onGameMouseChange: refreshGameMouse,
+    onGameMouseChange,
   });
   refreshGameMouse();
   panels = installPanels({

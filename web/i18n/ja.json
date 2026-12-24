@@ -65,7 +65,7 @@
   "toolbar.mouseAria": "マウスボタンを表示/非表示",
   "gameMouse.label": "ゲームマウス",
   "gameMouse.title": "3Dゲーム向けの無制限マウス移動",
-  "gameMouse.hint": "{key}でマウスを解放",
+  "gameMouse.hint": "{key}でマウスを解放／再キャプチャ",
   "gameMouse.releaseKey": "ゲームマウス解除キー",
   "gameMouse.pressKey": "キーを押す…",
   "toolbar.keys": "キー",

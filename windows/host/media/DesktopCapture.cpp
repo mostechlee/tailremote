@@ -6,6 +6,59 @@
 
 namespace tv {
 namespace {
+bool readCursorBitmap(HDC dc, HBITMAP bitmap, int width, int rows, std::vector<uint32_t>& out) {
+    BITMAPINFO info{};
+    info.bmiHeader.biSize = sizeof(info.bmiHeader);
+    info.bmiHeader.biWidth = width;
+    info.bmiHeader.biHeight = -rows;
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    info.bmiHeader.biCompression = BI_RGB;
+    out.assign(static_cast<size_t>(width) * static_cast<size_t>(rows), 0u);
+    return GetDIBits(dc, bitmap, 0, static_cast<UINT>(rows), out.data(), &info, DIB_RGB_COLORS) == rows;
+}
+
+bool readIsBlankCursor(HCURSOR cursor) {
+    ICONINFO icon{};
+    if (!GetIconInfo(cursor, &icon)) return false;
+    bool blank = false;
+    BITMAP bm{};
+    if (icon.hbmMask && GetObjectW(icon.hbmMask, sizeof(bm), &bm) == sizeof(bm) &&
+        bm.bmWidth > 0 && bm.bmWidth <= 256 && bm.bmHeight > 0 && bm.bmHeight <= 512) {
+        if (HDC dc = GetDC(nullptr)) {
+            std::vector<uint32_t> mask, color;
+            const size_t pixels = static_cast<size_t>(bm.bmWidth) * static_cast<size_t>(bm.bmHeight);
+            if (readCursorBitmap(dc, icon.hbmMask, bm.bmWidth, bm.bmHeight, mask)) {
+                if (icon.hbmColor) {
+                    blank = readCursorBitmap(dc, icon.hbmColor, bm.bmWidth, bm.bmHeight, color) &&
+                            isBlankCursorImage(mask.data(), color.data(), pixels);
+                } else {
+                    // Monochrome cursors stack the AND mask on top of the XOR mask.
+                    blank = isBlankCursorImage(mask.data(), mask.data() + pixels / 2, pixels / 2);
+                }
+            }
+            ReleaseDC(nullptr, dc);
+        }
+    }
+    if (icon.hbmMask) DeleteObject(icon.hbmMask);
+    if (icon.hbmColor) DeleteObject(icon.hbmColor);
+    return blank;
+}
+
+// Runs for every captured frame, so only read the image when the handle changes (or may be reused).
+bool isBlankCursor(HCURSOR cursor) {
+    thread_local HCURSOR lastCursor = nullptr;
+    thread_local ULONGLONG checkedAt = 0;
+    thread_local bool blank = false;
+    const ULONGLONG now = GetTickCount64();
+    if (cursor != lastCursor || now - checkedAt >= 1000) {
+        blank = readIsBlankCursor(cursor);
+        lastCursor = cursor;
+        checkedAt = now;
+    }
+    return blank;
+}
+
 const char* querySystemCursorShape() {
     struct Entry { HCURSOR handle; const char* css; };
     static const Entry kCursors[] = {
@@ -29,13 +82,15 @@ const char* querySystemCursorShape() {
     CURSORINFO ci{sizeof(ci)};
     if (!GetCursorInfo(&ci))
         return "default";
-    if (isSystemCursorHidden(true, ci.flags, kInteractiveSession, GetSystemMetrics(SM_MOUSEPRESENT) != 0))
+    if (isSystemCursorHidden(true, ci.flags, ci.hCursor != nullptr, kInteractiveSession,
+                             GetSystemMetrics(SM_MOUSEPRESENT) != 0))
         return "none";
     if (!ci.hCursor)
         return "default";
     for (const auto& e : kCursors) {
         if (ci.hCursor == e.handle) return e.css;
     }
+    if (kInteractiveSession && isBlankCursor(ci.hCursor)) return "none";
     return "default";
 }
 } // namespace

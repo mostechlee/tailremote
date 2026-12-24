@@ -72,21 +72,39 @@ test('after Esc the mouse is only captured again by a click', async () => {
   assert.equal(mouse.locked, true);
 });
 
-test('the release shortcut waits for a click and is not mistaken for a browser Esc', async () => {
+test('the release key toggles the capture and is not mistaken for a browser Esc', async () => {
   const { mouse, events, pressEsc } = setup();
   mouse.setArmed(true);
   await settle();
   mouse.setHostCursor('none');
-  mouse.releaseByUser();
+  mouse.toggle();
   assert.deepEqual(events, ['capture', 'release']);
   mouse.setHostCursor('default');
   mouse.setHostCursor('none');
   await settle();
   assert.equal(mouse.locked, false);
+  assert.equal(mouse.wantsClick, false, 'menu clicks reach the host');
   mouse.capture();
   await settle();
+  assert.equal(mouse.locked, false);
+  mouse.toggle();
+  await settle();
+  assert.equal(mouse.locked, true);
   pressEsc();
   assert.deepEqual(events, ['capture', 'release', 'capture', 'release', 'browser']);
+});
+
+test('the release key works in menus of games whose cursor is never reported hidden', async () => {
+  const { mouse } = setup();
+  mouse.setArmed(true);
+  await settle();
+  mouse.toggle();
+  assert.equal(mouse.released, true);
+  assert.equal(mouse.wantsClick, false);
+  mouse.toggle();
+  await settle();
+  assert.equal(mouse.locked, true);
+  assert.equal(mouse.released, false);
 });
 
 test('session reset frees the mouse', async () => {
