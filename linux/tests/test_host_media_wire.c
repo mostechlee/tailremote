@@ -27,6 +27,10 @@ static struct {
     double mouse_x;
     double mouse_y;
 
+    int mouse_rel_calls;
+    int mouse_dx;
+    int mouse_dy;
+
     int mouse_button_calls;
     uint32_t mouse_button;
     bool mouse_down;
@@ -85,6 +89,13 @@ void tr_input_mouse_move(tr_input_t *in, double norm_x, double norm_y) {
     g_rec.mouse_move_calls++;
     g_rec.mouse_x = norm_x;
     g_rec.mouse_y = norm_y;
+}
+
+void tr_input_mouse_move_relative(tr_input_t *in, int dx, int dy) {
+    (void)in;
+    g_rec.mouse_rel_calls++;
+    g_rec.mouse_dx = dx;
+    g_rec.mouse_dy = dy;
 }
 
 void tr_input_mouse_button(tr_input_t *in, uint32_t button_index, bool down) {
@@ -265,6 +276,17 @@ int main(void) {
     mag[1] = 3u;
     tr_host_media_on_datachannel_message(&s, mag, sizeof(mag));
     CHECK(g_rec.magnify_calls == 0);
+
+    reset_rec();
+    const uint8_t rel_move[6] = { 0x09u, 0u, 0x2Cu, 0x01u, 0xFBu, 0xFFu };
+    tr_host_media_on_datachannel_message(&s, rel_move, sizeof(rel_move));
+    CHECK(g_rec.mouse_rel_calls == 1);
+    CHECK(g_rec.mouse_dx == 300 && g_rec.mouse_dy == -5);
+    const uint8_t rel_button[4] = { 0x0Au, 0u, 2u, 1u };
+    tr_host_media_on_datachannel_message(&s, rel_button, sizeof(rel_button));
+    CHECK(g_rec.mouse_button_calls == 1);
+    CHECK(g_rec.mouse_button == 2u && g_rec.mouse_down);
+    CHECK(g_rec.mouse_move_calls == 0);
 
     reset_rec();
     const char *legacy_json[] = {

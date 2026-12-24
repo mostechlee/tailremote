@@ -255,16 +255,21 @@ export function initSession({
     clearTimeout(connectOverlayTimer);
     retire(current, { deleteRemote });
     current = null;
-    resetRemoteCursor();
+    resetCursor();
     video.srcObject = null;
     $('sound').disabled = true;
+  }
+
+  function resetCursor() {
+    resetRemoteCursor();
+    getInput?.()?.gameMouse.reset();
   }
 
   const retireOnPageHide = () => {
     ++version;
     retire(current, { pageExit: true });
     current = null;
-    resetRemoteCursor();
+    resetCursor();
   };
 
   const tabId = Math.random().toString(36).slice(2);
@@ -290,7 +295,7 @@ export function initSession({
     retire(current);
     current = null;
     lastRtcStats = null;
-    resetRemoteCursor();
+    resetCursor();
     if (!hadPicture) video.srcObject = null;
     $('sound').disabled = true;
     const host = getHost();
@@ -358,6 +363,7 @@ export function initSession({
             const nextCursor = valid ? msg.cursor : 'default';
             stage.style.cursor = valid ? msg.cursor : '';
             setTouchCursorShape(nextCursor);
+            getInput()?.gameMouse.setHostCursor(nextCursor);
             return;
           }
           await getTransfer().handleRemoteMessage(msg);
@@ -637,7 +643,7 @@ export function initSession({
       if (generation !== version) return;
       retire(current);
       current = null;
-      resetRemoteCursor();
+      resetCursor();
       if (error.status === 401 || error.authRequired) {
         suppressAutoReconnect = true;
         clearAutoReconnect(true);

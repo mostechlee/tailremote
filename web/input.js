@@ -1,3 +1,4 @@
+import { createGameMouse } from './game-mouse.js';
 import { setReliableChannelCloseHandler } from './input-sender.js';
 import { canSwapCtrlCmd, isClipboardShortcut, isMetaCode, modifierBits, swapCodes, swapModBits } from './input-soft-keyboard.js';
 import { installTouchInput } from './input-touch.js';
@@ -9,7 +10,7 @@ export { canSwapCtrlCmd };
 const buttonBits = [1, 4, 2, 8, 16];
 const clamp = (n) => Math.max(0, Math.min(1, n));
 
-export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboard, send, cancelPending, mode, getHost, getSwapCtrlCmd, onBeforePaste, onRemoteClipboardAction, pasteTimeoutMs = 10000 }) {
+export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboard, send, cancelPending, mode, getHost, getSwapCtrlCmd, onBeforePaste, onRemoteClipboardAction, onGameMouseChange, pasteTimeoutMs = 10000 }) {
   const rawTransmit = send;
   let wireButtons = 0;
   let flushPendingTapRef = null;
@@ -62,10 +63,13 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     if (pendingInput && event.type === 'pointer' && event.action === 'move') {
       if (
         queuedMove &&
+        Boolean(queuedMove.event.relative) === Boolean(event.relative) &&
         queuedMove.event.buttons === event.buttons &&
         queuedMove.event.modifiers === event.modifiers
       ) {
-        queuedMove.event = event;
+        queuedMove.event = event.relative
+          ? { ...event, dx: queuedMove.event.dx + event.dx, dy: queuedMove.event.dy + event.dy }
+          : event;
       } else {
         const slot = { event };
         queuedMove = slot;
@@ -316,7 +320,16 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       y = (clientY - frame.top) / Math.max(1, frame.height - 1);
     return { x: clamp(x), y: clamp(y) };
   }
+  function relativePointer(action, button, flags = 0, dx = 0, dy = 0) {
+    if (action === 'down') state.buttons |= buttonBits[button];
+    else if (action === 'up') state.buttons &= ~buttonBits[button];
+    send({ type: 'pointer', relative: true, action, button, buttons: state.buttons, dx, dy, modifiers: flags });
+  }
   function pointer(action, button, flags = 0, detail = 0, direct = false) {
+    if (gameMouse.locked) {
+      relativePointer(action, button, flags);
+      return;
+    }
     if (action === 'down') {
       const now = performance.now();
       const frame = zoom.frame;
@@ -348,6 +361,22 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     renderCursor();
   }
 
+  function releaseButtons() {
+    for (let button = 0; button < buttonBits.length; button++) {
+      if (state.buttons & buttonBits[button]) pointer('up', button);
+    }
+  }
+  const gameMouse = createGameMouse({
+    stage,
+    onCapture() {
+      // A zero delta sends nothing but cancels queued absolute moves.
+      relativePointer('move', 0);
+      stage.focus({ preventScroll: true });
+    },
+    onRelease: releaseButtons,
+    onChange: () => onGameMouseChange?.(),
+  });
+
   function reconcileButtons(event) {
     if (!state.buttons || typeof event.buttons !== 'number' || isTouchGestureActive()) return;
     const stale = state.buttons & ~event.buttons;
@@ -361,14 +390,32 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   stage.addEventListener('mousedown', (event) => {
     reconcileButtons(event);
     if (event.button === 3 || event.button === 4) event.preventDefault();
+    if (gameMouse.locked) {
+      event.preventDefault();
+      if (buttonBits[event.button]) pointer('down', event.button, modifiers(event));
+      return;
+    }
     const p = pointAt(event.clientX, event.clientY);
     if (!p || !buttonBits[event.button]) return;
+    if (gameMouse.wantsClick) {
+      event.preventDefault();
+      stage.focus({ preventScroll: true });
+      gameMouse.capture();
+      return;
+    }
     event.preventDefault();
     stage.focus({ preventScroll: true });
     state.pos = p;
     pointer('down', event.button, modifiers(event), event.detail);
   });
   window.addEventListener('mousemove', (event) => {
+    if (gameMouse.locked) {
+      reconcileButtons(event);
+      if (event.movementX || event.movementY) {
+        relativePointer('move', 0, modifiers(event), event.movementX, event.movementY);
+      }
+      return;
+    }
     updateHudAvoidance(event.clientX, event.clientY);
     reconcileButtons(event);
     if (!state.buttons && !stage.contains(event.target)) return;
@@ -387,7 +434,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       return;
     }
     event.preventDefault();
-    state.pos = pointAt(event.clientX, event.clientY, true) || state.pos;
+    if (!gameMouse.locked) state.pos = pointAt(event.clientX, event.clientY, true) || state.pos;
     pointer('up', event.button, modifiers(event), event.detail);
   });
   stage.addEventListener('auxclick', (event) => {
@@ -410,7 +457,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   let scale = 1;
   stage.addEventListener('gesturestart', (event) => {
     event.preventDefault();
-    if (isTouchGestureActive()) return;
+    if (isTouchGestureActive() || gameMouse.locked) return;
     const point = pointAt(event.clientX, event.clientY);
     if (!point) return;
     scale = 1;
@@ -433,10 +480,16 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     (event) => {
       if (event.defaultPrevented) return;
       if (event.ctrlKey) event.preventDefault();
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? stage.clientHeight : 1;
+      if (gameMouse.locked) {
+        event.preventDefault();
+        // No coordinates: the host scrolls in place instead of warping the cursor.
+        send({ type: 'wheel', dx: event.deltaX * unit, dy: event.deltaY * unit, modifiers: modifiers(event) });
+        return;
+      }
       const p = pointAt(event.clientX, event.clientY);
       if (!p) return;
       event.preventDefault();
-      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? stage.clientHeight : 1;
       const isPinchWheel =
         event.ctrlKey &&
         !event.deltaMode &&
@@ -712,6 +765,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   });
   return {
     releaseAll,
+    gameMouse,
     sendSas,
     openSoftKeyboard,
     closeSoftKeyboard,

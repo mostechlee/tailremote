@@ -170,6 +170,44 @@ final class BinaryInputTests: XCTestCase {
         XCTAssertNil(BinaryInputFrame.decode(Self.makeMagnifyFrame(phase: 1, hasPos: true, x: 0, y: 0, amount: .infinity)))
     }
 
+    @MainActor
+    func testRelativeMouseKeepsDeltasAtScreenEdgeAndClicksInPlace() {
+        var posted: [CGEvent] = []
+        var cursor = CGPoint(x: 990, y: 500)
+        let session = PlatformInputSession(
+            bounds: CGRect(x: 0, y: 0, width: 1001, height: 1001),
+            cursorLocation: { cursor }
+        ) {
+            posted.append($0)
+            cursor = $0.location
+        }
+
+        let move = Data([0x09, 0x00, 0x2C, 0x01, 0xFB, 0xFF]) // dx=300, dy=-5
+        XCTAssertEqual(BinaryInputFrame.decode(move), .mouseMoveRelative(modifiers: 0, dx: 300, dy: -5))
+        session.handleDirect(move)
+        session.handleDirect(move)
+        XCTAssertEqual(posted.count, 2)
+        for event in posted {
+            XCTAssertEqual(event.type, .mouseMoved)
+            XCTAssertEqual(event.location.x, 1000, accuracy: 0.5)
+            XCTAssertEqual(event.getIntegerValueField(.mouseEventDeltaX), 300)
+            XCTAssertEqual(event.getIntegerValueField(.mouseEventDeltaY), -5)
+        }
+
+        // The game re-centers the cursor; clicks and drags must follow it, not the last sent position.
+        cursor = CGPoint(x: 500, y: 500)
+        posted.removeAll()
+        session.handleDirect(Data([0x0A, 0x00, 0x02, 0x01]))
+        session.handleDirect(move)
+        session.handleDirect(Data([0x0A, 0x00, 0x02, 0x00]))
+        XCTAssertEqual(posted.map(\.type), [.rightMouseDown, .rightMouseDragged, .rightMouseUp])
+        XCTAssertEqual(posted[0].location.x, 500, accuracy: 0.5)
+        XCTAssertEqual(posted[1].getIntegerValueField(.mouseEventDeltaX), 300)
+
+        XCTAssertNil(BinaryInputFrame.decode(Data([0x09, 0, 0, 0, 0])))
+        XCTAssertNil(BinaryInputFrame.decode(Data([0x0A, 0, 0])))
+    }
+
     private static func makeTextFrame(_ text: String) -> Data {
         let utf8 = Array(text.utf8)
         var data = Data([0x07])

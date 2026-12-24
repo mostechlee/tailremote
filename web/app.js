@@ -264,6 +264,18 @@ function startViewer() {
     stage.focus({ preventScroll: true });
   };
 
+  function refreshGameMouse() {
+    const button = $('gameMouse');
+    button.hidden = touchViewer || !input?.gameMouse.supported;
+    button.setAttribute('aria-pressed', String(Boolean(input?.gameMouse.armed)));
+  }
+  $('gameMouse').onclick = () => {
+    const enable = !input.gameMouse.armed;
+    input.gameMouse.setArmed(enable);
+    if (enable) transfer.showToast(t('gameMouse.hint'), 6000);
+    stage.focus({ preventScroll: true });
+  };
+
   let hasPlayedFirstFrame = false;
   let initialHideUntil = 0;
   let toolbarPinned = localStorage.getItem('tailremote.pinBar') === '1';
@@ -606,7 +618,9 @@ function startViewer() {
     cancelPending: () => getCurrent()?.sendInput.cancelPending?.(),
     onBeforePaste: transfer.syncClipboardBeforePaste,
     onRemoteClipboardAction: transfer.noteRemoteClipboardAction,
+    onGameMouseChange: refreshGameMouse,
   });
+  refreshGameMouse();
   panels = installPanels({
     panel,
     toolbar,

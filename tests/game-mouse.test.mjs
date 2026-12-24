@@ -1,0 +1,134 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createGameMouse } from '../web/game-mouse.js';
+import { inputSender } from '../web/input-sender.js';
+
+function setup() {
+  const doc = new EventTarget();
+  doc.pointerLockElement = null;
+  const events = [];
+  const change = (element) => {
+    doc.pointerLockElement = element;
+    doc.dispatchEvent(new Event('pointerlockchange'));
+  };
+  const stage = {
+    requests: 0,
+    async requestPointerLock() {
+      this.requests++;
+      change(stage);
+    },
+  };
+  doc.exitPointerLock = () => change(null);
+  const mouse = createGameMouse({
+    stage,
+    doc,
+    onCapture: () => events.push('capture'),
+    onRelease: () => events.push('release'),
+  });
+  return { doc, stage, mouse, events, pressEsc: () => change(null) };
+}
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+test('game mouse captures when armed and releases when disarmed', async () => {
+  const { mouse, events } = setup();
+  assert.equal(mouse.wantsClick, false);
+  mouse.setArmed(true);
+  await settle();
+  assert.equal(mouse.locked, true);
+  mouse.setArmed(false);
+  assert.equal(mouse.locked, false);
+  assert.deepEqual(events, ['capture', 'release']);
+});
+
+test('game mouse follows the host cursor between gameplay and menus', async () => {
+  const { mouse } = setup();
+  mouse.setArmed(true);
+  await settle();
+  mouse.setHostCursor('default');
+  assert.equal(mouse.locked, true, 'a visible cursor alone never releases capture');
+  mouse.setHostCursor('none');
+  mouse.setHostCursor('default');
+  assert.equal(mouse.locked, false);
+  assert.equal(mouse.wantsClick, false, 'menu clicks reach the host');
+  mouse.setHostCursor('none');
+  await settle();
+  assert.equal(mouse.locked, true);
+});
+
+test('after Esc the mouse is only captured again by a click', async () => {
+  const { mouse, stage, pressEsc } = setup();
+  mouse.setArmed(true);
+  await settle();
+  mouse.setHostCursor('none');
+  pressEsc();
+  mouse.setHostCursor('default');
+  mouse.setHostCursor('none');
+  await settle();
+  assert.equal(stage.requests, 1);
+  assert.equal(mouse.wantsClick, true);
+  mouse.capture();
+  await settle();
+  assert.equal(mouse.locked, true);
+});
+
+test('session reset frees the mouse', async () => {
+  const { mouse } = setup();
+  mouse.setArmed(true);
+  await settle();
+  mouse.setHostCursor('none');
+  mouse.reset();
+  assert.equal(mouse.locked, false);
+  assert.equal(mouse.armed, true);
+});
+
+test('falls back when raw movement is unsupported', async () => {
+  const { mouse, stage } = setup();
+  const lock = stage.requestPointerLock;
+  stage.requestPointerLock = async function (options) {
+    if (options) throw Object.assign(new Error('x'), { name: 'NotSupportedError' });
+    return lock.call(this);
+  };
+  mouse.setArmed(true);
+  await settle();
+  assert.equal(mouse.locked, true);
+});
+
+function channel(bufferedAmount = 0) {
+  const frames = [];
+  return {
+    readyState: 'open',
+    bufferedAmount,
+    frames,
+    send(data) {
+      const bytes = data instanceof ArrayBuffer ? new Uint8Array(data.slice(0)) : data.slice();
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      frames.push(bytes[0] === 0x09 ? [9, view.getInt16(2, true), view.getInt16(4, true)] : [...bytes]);
+    },
+  };
+}
+const rel = (action, extra) => ({ type: 'pointer', relative: true, action, modifiers: 0, ...extra });
+
+test('relative moves accumulate without loss under backpressure and flush before buttons', () => {
+  const reliable = channel(64);
+  const send = inputSender(reliable, channel());
+  send(rel('move', { dx: 10.5, dy: -4 }));
+  send(rel('move', { dx: 10.75, dy: -4 }));
+  assert.deepEqual(reliable.frames, []);
+  send(rel('down', { button: 2 }));
+  send(rel('move', { dx: 0.75, dy: 0 }));
+  send(rel('up', { button: 2 }));
+  assert.deepEqual(reliable.frames, [[9, 21, -8], [10, 0, 2, 1], [9, 1, 0], [10, 0, 2, 0]]);
+});
+
+test('entering relative mode cancels absolute moves that would warp the cursor', async () => {
+  const reliable = channel();
+  const hover = channel();
+  const send = inputSender(reliable, hover);
+  send({ type: 'pointer', action: 'move', buttons: 0, x: 0.5, y: 0.5, modifiers: 0 });
+  assert.equal(hover.frames.length, 1);
+  send(rel('move', { dx: 0, dy: 0 }));
+  send({ type: 'key', action: 'down', code: 'KeyW', modifiers: 0 });
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal(hover.frames.length, 1);
+  assert.deepEqual(reliable.frames.map((frame) => frame[0]), [5]);
+});

@@ -6,6 +6,8 @@ const BIN_KEY_DOWN = 0x05;
 const BIN_KEY_UP = 0x06;
 const BIN_TEXT = 0x07;
 const BIN_MAGNIFY = 0x08;
+const BIN_MOUSE_MOVE_REL = 0x09;
+const BIN_MOUSE_BUTTON_REL = 0x0a;
 
 const BIN_CURSOR_EMBEDDED = 0x10;
 const BIN_CURSOR_SHAPE = 0x11;
@@ -133,6 +135,9 @@ export function clearPendingWheel() {
 export function inputSender(channel, mouseChannel) {
   let pendingMove = null;
   let pendingWheel = null;
+  let pendingRelMove = null;
+  let lastRelMoveTime = -Infinity;
+  let relMoveTimer = 0;
   let pointerSeq = 0;
   let lastMoveTime = -Infinity;
   let lastDragMoveTime = -Infinity;
@@ -309,6 +314,65 @@ export function inputSender(channel, mouseChannel) {
     lastSentOnReliable = true;
     unreliableSinceBarrier = false;
   }
+  // Relative (game mouse) motion uses the ordered reliable channel: a lost delta would skew the camera.
+  function flushRelMove(force = false) {
+    if (!pendingRelMove || channel.readyState !== 'open') return;
+    if (!force) {
+      if ((channel.bufferedAmount || 0) > 0) return;
+      const wait = MOVE_BASE_INTERVAL_MS - (performance.now() - lastRelMoveTime);
+      if (wait > 0.05) {
+        if (!relMoveTimer) {
+          relMoveTimer = setTimeout(() => {
+            relMoveTimer = 0;
+            flushRelMove();
+          }, wait);
+        }
+        return;
+      }
+    }
+    const toI16 = (n) => Math.max(-32768, Math.min(32767, Math.trunc(n)));
+    const dx = toI16(pendingRelMove.dx);
+    const dy = toI16(pendingRelMove.dy);
+    if (!dx && !dy) return;
+    const view = new DataView(new ArrayBuffer(6));
+    view.setUint8(0, BIN_MOUSE_MOVE_REL);
+    view.setUint8(1, pendingRelMove.modifiers & 0xff);
+    view.setInt16(2, dx, true);
+    view.setInt16(4, dy, true);
+    // Keep the sub-pixel remainder for the next frame.
+    pendingRelMove.dx -= dx;
+    pendingRelMove.dy -= dy;
+    lastRelMoveTime = performance.now();
+    channel.send(view.buffer);
+  }
+  function clearRelMove() {
+    pendingRelMove = null;
+    clearTimeout(relMoveTimer);
+    relMoveTimer = 0;
+  }
+  function sendRelative(event) {
+    // Drop queued absolute moves and retransmits so none of them warps the cursor mid-game.
+    clearMovePending();
+    cancelSettle();
+    lastHoverEvent = null;
+    unreliableSinceBarrier = false;
+    lastSentX = -1;
+    lastSentY = -1;
+    flushWheel(true);
+    if (event.action === 'move') {
+      pendingRelMove = {
+        dx: (pendingRelMove?.dx || 0) + event.dx,
+        dy: (pendingRelMove?.dy || 0) + event.dy,
+        modifiers: event.modifiers || 0,
+      };
+      flushRelMove();
+      return;
+    }
+    flushRelMove(true);
+    channel.send(new Uint8Array([
+      BIN_MOUSE_BUTTON_REL, (event.modifiers || 0) & 0xff, (event.button || 0) & 0xff, event.action === 'down' ? 1 : 0,
+    ]));
+  }
   function sendWheel(event) {
     const hasCoords = Number.isFinite(event.x) && Number.isFinite(event.y);
     const flags = (event.pixel === false ? 0 : 1) | (hasCoords ? 2 : 0);
@@ -408,6 +472,7 @@ export function inputSender(channel, mouseChannel) {
     }
     if (channel.readyState === 'open') {
       flushWheel();
+      flushRelMove();
       flushMove();
       flushDeferredSettle();
     }
@@ -482,6 +547,7 @@ export function inputSender(channel, mouseChannel) {
   }
   function cancelPending() {
     clearMovePending();
+    clearRelMove();
     pendingWheel = null;
     if (wheelPaceTimer) {
       clearTimeout(wheelPaceTimer);
@@ -491,6 +557,12 @@ export function inputSender(channel, mouseChannel) {
   }
   const sender = (event) => {
     if (channel.readyState === 'open') activeSender = sender;
+    if (event.type === 'pointer' && event.relative) {
+      if (channel.readyState !== 'open') return false;
+      sendRelative(event);
+      return true;
+    }
+    flushRelMove(true);
     if (event.type === 'pointer' && event.action === 'move') {
       const target = moveChannel(event);
       if (target.readyState !== 'open') return false;

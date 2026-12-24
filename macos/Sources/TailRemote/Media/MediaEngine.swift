@@ -594,7 +594,7 @@ private final class ActiveSession {
         }
         transport.onDataChannelMessage = { [weak self] data in
             guard let self, !self.closed else { return }
-            if let first = data.first, first >= 0x01 && first <= 0x08 {
+            if let first = data.first, first >= 0x01 && first <= 0x0A {
                 self.controls.handle(data)
             } else if data == Self.pictureReady {
                 self.capture.viewerHasPicture()

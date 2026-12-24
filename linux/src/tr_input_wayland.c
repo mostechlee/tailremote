@@ -483,6 +483,24 @@ void tr_input_mouse_move(tr_input_t *in, double norm_x, double norm_y) {
     pthread_mutex_unlock(&in->lock);
 }
 
+void tr_input_mouse_move_relative(tr_input_t *in, int dx, int dy) {
+    if (!in || (dx == 0 && dy == 0)) {
+        return;
+    }
+
+    pthread_mutex_lock(&in->lock);
+    tr_input_sync_events_locked(in, false, false);
+    if (in->vptr && in->display) {
+        zwlr_virtual_pointer_v1_motion(in->vptr, tr_input_now_ms(),
+                                       wl_fixed_from_int(dx), wl_fixed_from_int(dy));
+        zwlr_virtual_pointer_v1_frame(in->vptr);
+        wl_display_flush(in->display);
+    } else if (tr_input_portal_is_active(&in->portal)) {
+        tr_input_portal_mouse_move_relative(&in->portal, dx, dy);
+    }
+    pthread_mutex_unlock(&in->lock);
+}
+
 void tr_input_mouse_button(tr_input_t *in, uint32_t button_index, bool down) {
     if (!in || button_index > 4u) {
         return;

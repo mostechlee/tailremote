@@ -311,6 +311,14 @@ void tr_host_media_on_datachannel_message(tr_session_t *s, const uint8_t *data, 
         tr_input_magnify(in, phase, has_pos, nx, ny, amount);
         return;
     }
+    if (op == 0x09 && len == 6 && in) {
+        tr_input_mouse_move_relative(in, (int16_t)read_le16(data + 2), (int16_t)read_le16(data + 4));
+        return;
+    }
+    if (op == 0x0A && len == 4 && in) {
+        tr_input_mouse_button(in, data[2], data[3] != 0);
+        return;
+    }
 
     if (len == 16 && memcmp(data, "request-keyframe", 16) == 0) {
         atomic_store(&s->force_idr, true);
