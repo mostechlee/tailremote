@@ -2,6 +2,7 @@ import { api } from './api.js';
 import { copyTextToClipboard } from './clipboard-data.js';
 import { t } from './i18n.js';
 import { canSwapCtrlCmd } from './input.js';
+import { recordShortcut, shortcutLabel } from './shortcut.js';
 
 export function formatNetworkPath(path) {
   if (!path) return '';
@@ -63,6 +64,8 @@ export function renderStreamPanel({
   getPrefs,
   getSwapCtrlCmd,
   setSwapCtrlCmd,
+  getReleaseKey,
+  setReleaseKey,
   getCurrent,
   save,
   codecName,
@@ -107,6 +110,31 @@ export function renderStreamPanel({
       refreshHud();
     },
   );
+  let recording = null;
+  if (!touchViewer && input?.gameMouse.supported) {
+    const row = el('div', null, 'field');
+    const button = el('button', null, 'keyBindBtn');
+    button.type = 'button';
+    const label = () => {
+      button.textContent = shortcutLabel(getReleaseKey(), /Mac/i.test(navigator.platform));
+      button.setAttribute('aria-label', t('gameMouse.releaseKey') + ': ' + button.textContent);
+    };
+    label();
+    button.onclick = async () => {
+      if (recording) {
+        recording.cancel();
+        return;
+      }
+      button.textContent = t('gameMouse.pressKey');
+      recording = recordShortcut();
+      const shortcut = await recording.promise;
+      recording = null;
+      if (shortcut) setReleaseKey(shortcut);
+      label();
+    };
+    row.append(el('span', t('gameMouse.releaseKey')), button);
+    content.append(row);
+  }
   if (getHost()?.platform === 'windows') {
     const cadBtn = el('button', t('panel.sendCad'), 'panelActionBtn');
     cadBtn.type = 'button';
@@ -343,6 +371,7 @@ export function renderStreamPanel({
   return {
     syncDataSaverUi,
     dispose() {
+      recording?.cancel();
       stopStats?.();
       stopStats = null;
       clearTimeout(relayCopyTimer);

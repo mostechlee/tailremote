@@ -1,4 +1,4 @@
-export const I18N_VERSION = '880f2636d3d5';
+export const I18N_VERSION = 'bb263490d91a';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -84,7 +84,9 @@ const EN_DICT = {
   "toolbar.mouseAria": "Toggle mouse buttons",
   "gameMouse.label": "Game mouse",
   "gameMouse.title": "Endless mouse movement for 3D games",
-  "gameMouse.hint": "Esc releases the mouse (hold in full screen)",
+  "gameMouse.hint": "{key} releases the mouse",
+  "gameMouse.releaseKey": "Game mouse release key",
+  "gameMouse.pressKey": "Press a key…",
   "toolbar.keys": "Keys",
   "toolbar.fullscreen": "Full screen",
   "toolbar.exitFullscreen": "Exit full screen",

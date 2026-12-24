@@ -1,14 +1,15 @@
 // Game mouse: Pointer Lock capture so 3D games keep receiving motion past the screen edge.
 // Hosts that report a hidden cursor ('none') drive capture automatically once armed: capture while
 // the game hides the cursor, hand back the normal cursor when a menu shows it.
-export function createGameMouse({ stage, doc = document, onCapture, onRelease, onChange }) {
+export function createGameMouse({ stage, doc = document, onCapture, onRelease, onBrowserRelease, onChange }) {
   const supported = typeof stage.requestPointerLock === 'function';
   let armed = false;
   let locked = false;
   let pending = false;
   let hostCursor = 'default';
   let hostHidesCursor = false;
-  // Browsers refuse to re-lock without a click after the user presses Esc.
+  let releasing = false;
+  // Once the user releases the mouse, only a click captures it again.
   let needsClick = true;
 
   const wantsCapture = () => armed && (!hostHidesCursor || hostCursor === 'none');
@@ -30,9 +31,10 @@ export function createGameMouse({ stage, doc = document, onCapture, onRelease, o
       if (locked && !wantsCapture()) release();
     });
   }
-  function release() {
+  function release(byUser = false) {
     if (!locked) return;
-    needsClick = false;
+    needsClick = byUser;
+    releasing = true;
     doc.exitPointerLock();
   }
   doc.addEventListener('pointerlockchange', () => {
@@ -40,12 +42,14 @@ export function createGameMouse({ stage, doc = document, onCapture, onRelease, o
     if (next === locked) return;
     if (next) {
       locked = true;
+      releasing = false;
       needsClick = true; // Stays true if the browser, not release(), ends the lock.
       onCapture?.();
       if (!wantsCapture()) release();
     } else {
       onRelease?.();
       locked = false;
+      if (!releasing) onBrowserRelease?.();
     }
     onChange?.();
   });
@@ -57,6 +61,7 @@ export function createGameMouse({ stage, doc = document, onCapture, onRelease, o
     // True when a click on the stage should capture the mouse instead of reaching the host.
     get wantsClick() { return supported && !locked && wantsCapture(); },
     capture,
+    releaseByUser: () => release(true),
     setArmed(next) {
       armed = Boolean(next) && supported;
       hostHidesCursor = armed && hostCursor === 'none';

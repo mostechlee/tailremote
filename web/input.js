@@ -2,6 +2,7 @@ import { createGameMouse } from './game-mouse.js';
 import { setReliableChannelCloseHandler } from './input-sender.js';
 import { canSwapCtrlCmd, isClipboardShortcut, isMetaCode, modifierBits, swapCodes, swapModBits } from './input-soft-keyboard.js';
 import { installTouchInput } from './input-touch.js';
+import { DEFAULT_RELEASE_KEY, matchesShortcut } from './shortcut.js';
 import { extractClipboardData } from './transfer-clipboard.js';
 
 export { inputSender } from './input-sender.js';
@@ -10,7 +11,7 @@ export { canSwapCtrlCmd };
 const buttonBits = [1, 4, 2, 8, 16];
 const clamp = (n) => Math.max(0, Math.min(1, n));
 
-export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboard, send, cancelPending, mode, getHost, getSwapCtrlCmd, onBeforePaste, onRemoteClipboardAction, onGameMouseChange, pasteTimeoutMs = 10000 }) {
+export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboard, send, cancelPending, mode, getHost, getSwapCtrlCmd, getReleaseKey = () => DEFAULT_RELEASE_KEY, onBeforePaste, onRemoteClipboardAction, onGameMouseChange, pasteTimeoutMs = 10000 }) {
   const rawTransmit = send;
   let wireButtons = 0;
   let flushPendingTapRef = null;
@@ -374,6 +375,17 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       stage.focus({ preventScroll: true });
     },
     onRelease: releaseButtons,
+    onBrowserRelease() {
+      // Without Keyboard Lock the browser consumes Esc to end the capture, so pass it on to the game.
+      // Skip a deliberate release shortcut, a held Esc the host already has, and focus loss.
+      const { mods, code } = getReleaseKey();
+      let heldMods = 0;
+      for (const key of held) heldMods |= modifierBits[key] || 0;
+      if (held.has('Escape') || (code === 'Escape' && (heldMods & mods) === mods)) return;
+      setTimeout(() => {
+        if (document.hasFocus() && !gameMouse.locked) keyTap('Escape');
+      }, 50);
+    },
     onChange: () => onGameMouseChange?.(),
   });
 
@@ -540,8 +552,19 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     const raw = rawKeyCode(event);
     return matchesResolvedEntry(raw, event, resolvedCodes.get(raw));
   }
+  let releaseCode = '';
   function hardwareKey(event) {
     const down = event.type === 'keydown';
+    if (down && !event.repeat && gameMouse.locked && matchesShortcut(event, getReleaseKey())) {
+      releaseCode = event.code;
+      gameMouse.releaseByUser();
+    }
+    if (releaseCode && event.code === releaseCode) {
+      // Keep key repeat and the matching keyup away from the host.
+      if (!down) releaseCode = '';
+      event.preventDefault();
+      return;
+    }
     const raw = rawKeyCode(event);
     let code;
     if (down) {
@@ -729,6 +752,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     if (emitWire) {
       for (const code of [...wireHeld]) emitKey('up', code, 0);
     }
+    releaseCode = '';
     held.clear();
     wireHeld.clear();
     resolvedCodes.clear();

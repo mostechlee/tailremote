@@ -1712,6 +1712,13 @@ dialog select:hover {
   opacity: 0.55;
   color: var(--faint);
 }
+.keyBindBtn {
+  flex: none;
+  min-width: 96px;
+  padding: 5px 12px;
+  font-size: 13px;
+  border-radius: 9px;
+}
 .panelActionBtn {
   width: 100%;
   margin-top: 8px;

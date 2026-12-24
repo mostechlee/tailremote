@@ -9,6 +9,7 @@ import { installTransfer } from './transfer.js';
 import { installMobileUI } from './mobile-ui.js';
 import { installPanels } from './panels.js';
 import { $, initOverlay } from './overlay.js';
+import { DEFAULT_RELEASE_KEY, parseShortcut, serializeShortcut, shortcutLabel } from './shortcut.js';
 import { codecName, initSession } from './session.js';
 
 function measureViewerHz() {
@@ -93,6 +94,17 @@ function startViewer() {
       localStorage.setItem('tailremote.swapCtrlCmd', swapCtrlCmd ? '1' : '0');
     } catch {}
     input?.releaseAll?.();
+  };
+  let releaseKey = null;
+  try {
+    releaseKey = parseShortcut(localStorage.getItem('tailremote.gameMouseRelease'));
+  } catch {}
+  const getReleaseKey = () => releaseKey || DEFAULT_RELEASE_KEY;
+  const setReleaseKey = (shortcut) => {
+    releaseKey = shortcut;
+    try {
+      localStorage.setItem('tailremote.gameMouseRelease', serializeShortcut(shortcut));
+    } catch {}
   };
   const getCurrent = () => session?.current;
   const beginSelection = () => ++selectionGeneration;
@@ -245,7 +257,11 @@ function startViewer() {
     const active = Boolean(document.fullscreenElement);
     syncFullscreenButton();
     refreshBadges();
-    if (active) navigator.keyboard?.lock?.()?.catch?.(() => {});
+    if (active) {
+      navigator.keyboard?.lock?.()?.catch?.(() => {});
+      // The full screen transition can drop the capture.
+      input?.gameMouse.capture();
+    }
     else {
       navigator.keyboard?.unlock?.();
       input?.releaseAll?.();
@@ -272,7 +288,11 @@ function startViewer() {
   $('gameMouse').onclick = () => {
     const enable = !input.gameMouse.armed;
     input.gameMouse.setArmed(enable);
-    if (enable) transfer.showToast(t('gameMouse.hint'), 6000);
+    if (enable) {
+      // Keyboard Lock only works in full screen; it lets the game receive Esc.
+      if (document.fullscreenEnabled && !document.fullscreenElement) $('viewer').requestFullscreen().catch(() => {});
+      transfer.showToast(t('gameMouse.hint', { key: shortcutLabel(getReleaseKey(), isMacClient) }), 6000);
+    }
     stage.focus({ preventScroll: true });
   };
 
@@ -614,6 +634,7 @@ function startViewer() {
     mode: () => (prefs?.touch === 'direct' ? 'direct' : 'mouse'),
     getHost,
     getSwapCtrlCmd,
+    getReleaseKey,
     send: (data) => getCurrent()?.sendInput(data) ?? false,
     cancelPending: () => getCurrent()?.sendInput.cancelPending?.(),
     onBeforePaste: transfer.syncClipboardBeforePaste,
@@ -637,6 +658,8 @@ function startViewer() {
     getPrefs,
     getSwapCtrlCmd,
     setSwapCtrlCmd,
+    getReleaseKey,
+    setReleaseKey,
     getCurrent,
     save,
     streamMode,

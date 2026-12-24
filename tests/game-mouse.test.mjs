@@ -24,6 +24,7 @@ function setup() {
     doc,
     onCapture: () => events.push('capture'),
     onRelease: () => events.push('release'),
+    onBrowserRelease: () => events.push('browser'),
   });
   return { doc, stage, mouse, events, pressEsc: () => change(null) };
 }
@@ -69,6 +70,23 @@ test('after Esc the mouse is only captured again by a click', async () => {
   mouse.capture();
   await settle();
   assert.equal(mouse.locked, true);
+});
+
+test('the release shortcut waits for a click and is not mistaken for a browser Esc', async () => {
+  const { mouse, events, pressEsc } = setup();
+  mouse.setArmed(true);
+  await settle();
+  mouse.setHostCursor('none');
+  mouse.releaseByUser();
+  assert.deepEqual(events, ['capture', 'release']);
+  mouse.setHostCursor('default');
+  mouse.setHostCursor('none');
+  await settle();
+  assert.equal(mouse.locked, false);
+  mouse.capture();
+  await settle();
+  pressEsc();
+  assert.deepEqual(events, ['capture', 'release', 'capture', 'release', 'browser']);
 });
 
 test('session reset frees the mouse', async () => {
