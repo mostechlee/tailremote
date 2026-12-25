@@ -1,4 +1,4 @@
-export const I18N_VERSION = '474c7ad73561';
+export const I18N_VERSION = '426b8d8cc863';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -87,6 +87,8 @@ const EN_DICT = {
   "gameMouse.hint": "{key} releases or captures the mouse",
   "gameMouse.releaseKey": "Game mouse release key",
   "gameMouse.pressKey": "Press a key…",
+  "crosshair.label": "Game mouse crosshair",
+  "crosshair.thickness": "Crosshair thickness",
   "toolbar.keys": "Keys",
   "toolbar.fullscreen": "Full screen",
   "toolbar.exitFullscreen": "Exit full screen",

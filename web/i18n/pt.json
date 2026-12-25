@@ -68,6 +68,8 @@
   "gameMouse.hint": "{key} libera ou captura o mouse",
   "gameMouse.releaseKey": "Tecla para liberar mouse",
   "gameMouse.pressKey": "Pressione…",
+  "crosshair.label": "Mira do mouse de jogo",
+  "crosshair.thickness": "Espessura da mira",
   "toolbar.keys": "Teclado",
   "toolbar.fullscreen": "Tela cheia",
   "toolbar.exitFullscreen": "Sair da tela cheia",

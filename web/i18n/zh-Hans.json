@@ -68,6 +68,8 @@
   "gameMouse.hint": "按 {key} 释放或重新锁定鼠标",
   "gameMouse.releaseKey": "游戏鼠标释放键",
   "gameMouse.pressKey": "请按键…",
+  "crosshair.label": "游戏鼠标准星",
+  "crosshair.thickness": "准星粗细",
   "toolbar.keys": "键盘",
   "toolbar.fullscreen": "全屏",
   "toolbar.exitFullscreen": "退出全屏",

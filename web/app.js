@@ -9,6 +9,7 @@ import { installTransfer } from './transfer.js';
 import { installMobileUI } from './mobile-ui.js';
 import { installPanels } from './panels.js';
 import { $, initOverlay } from './overlay.js';
+import { installCrosshair, parseCrosshair, serializeCrosshair } from './crosshair.js';
 import { DEFAULT_RELEASE_KEY, parseShortcut, serializeShortcut, shortcutLabel } from './shortcut.js';
 import { codecName, initSession } from './session.js';
 
@@ -105,6 +106,19 @@ function startViewer() {
     try {
       localStorage.setItem('tailremote.gameMouseRelease', serializeShortcut(shortcut));
     } catch {}
+  };
+  let crosshair = parseCrosshair(null);
+  let refreshCrosshair = () => {};
+  try {
+    crosshair = parseCrosshair(localStorage.getItem('tailremote.crosshair'));
+  } catch {}
+  const getCrosshair = () => crosshair;
+  const setCrosshair = (change) => {
+    crosshair = { ...crosshair, ...change };
+    try {
+      localStorage.setItem('tailremote.crosshair', serializeCrosshair(crosshair));
+    } catch {}
+    refreshCrosshair();
   };
   const getCurrent = () => session?.current;
   const beginSelection = () => ++selectionGeneration;
@@ -311,6 +325,7 @@ function startViewer() {
   }
   function onGameMouseChange() {
     refreshGameMouse();
+    refreshCrosshair();
     if (input?.gameMouse.released) showGameMouseHint();
     if (!touchViewer) syncHostCursor();
   }
@@ -673,6 +688,14 @@ function startViewer() {
     onGameMouseChange,
   });
   refreshGameMouse();
+  refreshCrosshair = installCrosshair({
+    element: $('crosshair'),
+    stage,
+    video,
+    zoom,
+    get: getCrosshair,
+    isActive: () => input.gameMouse.locked,
+  });
   panels = installPanels({
     panel,
     toolbar,
@@ -691,6 +714,8 @@ function startViewer() {
     setSwapCtrlCmd,
     getReleaseKey,
     setReleaseKey,
+    getCrosshair,
+    setCrosshair,
     getCurrent,
     save,
     streamMode,

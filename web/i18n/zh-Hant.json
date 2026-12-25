@@ -68,6 +68,8 @@
   "gameMouse.hint": "按 {key} 釋放或重新鎖定滑鼠",
   "gameMouse.releaseKey": "遊戲滑鼠釋放鍵",
   "gameMouse.pressKey": "請按鍵…",
+  "crosshair.label": "遊戲滑鼠準星",
+  "crosshair.thickness": "準星粗細",
   "toolbar.keys": "鍵盤",
   "toolbar.fullscreen": "全螢幕",
   "toolbar.exitFullscreen": "結束全螢幕",

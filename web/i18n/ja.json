@@ -68,6 +68,8 @@
   "gameMouse.hint": "{key}でマウスを解放／再キャプチャ",
   "gameMouse.releaseKey": "ゲームマウス解除キー",
   "gameMouse.pressKey": "キーを押す…",
+  "crosshair.label": "ゲームマウスの照準",
+  "crosshair.thickness": "照準の太さ",
   "toolbar.keys": "キー",
   "toolbar.fullscreen": "全画面",
   "toolbar.exitFullscreen": "全画面を終了",

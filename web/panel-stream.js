@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { MAX_THICKNESS, styleCrosshair } from './crosshair.js';
 import { copyTextToClipboard } from './clipboard-data.js';
 import { t } from './i18n.js';
 import { canSwapCtrlCmd } from './input.js';
@@ -66,6 +67,8 @@ export function renderStreamPanel({
   setSwapCtrlCmd,
   getReleaseKey,
   setReleaseKey,
+  getCrosshair,
+  setCrosshair,
   getCurrent,
   save,
   codecName,
@@ -134,6 +137,36 @@ export function renderStreamPanel({
     };
     row.append(el('span', t('gameMouse.releaseKey')), button);
     content.append(row);
+
+    const sizeRow = el('label', null, 'field rangeField');
+    const range = el('input');
+    range.id = 'crosshairThickness';
+    range.type = 'range';
+    range.min = '1';
+    range.max = String(MAX_THICKNESS);
+    range.value = String(getCrosshair().thickness);
+    const size = el('output');
+    const preview = el('span', null, 'crosshairPreview');
+    const mark = el('span', null, 'crosshairMark');
+    preview.setAttribute('aria-hidden', 'true');
+    preview.append(mark);
+    const showThickness = () => {
+      size.textContent = range.value + ' px';
+      styleCrosshair(mark, Number(range.value));
+    };
+    showThickness();
+    range.oninput = () => {
+      showThickness();
+      setCrosshair({ thickness: Number(range.value) });
+    };
+    sizeRow.append(el('span', t('crosshair.thickness')), range, size, preview);
+    sizeRow.hidden = !getCrosshair().on;
+    segmentedField(content, t('crosshair.label'), [['off', t('panel.off')], ['on', t('panel.on')]],
+      getCrosshair().on ? 'on' : 'off', (v) => {
+        sizeRow.hidden = v !== 'on';
+        setCrosshair({ on: v === 'on' });
+      });
+    content.append(sizeRow);
   }
   if (getHost()?.platform === 'windows') {
     const cadBtn = el('button', t('panel.sendCad'), 'panelActionBtn');

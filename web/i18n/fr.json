@@ -68,6 +68,8 @@
   "gameMouse.hint": "{key} libère ou capture la souris",
   "gameMouse.releaseKey": "Touche de libération souris",
   "gameMouse.pressKey": "Appuyez…",
+  "crosshair.label": "Viseur de la souris de jeu",
+  "crosshair.thickness": "Épaisseur du viseur",
   "toolbar.keys": "Clavier",
   "toolbar.fullscreen": "Plein écran",
   "toolbar.exitFullscreen": "Quitter le plein écran",
