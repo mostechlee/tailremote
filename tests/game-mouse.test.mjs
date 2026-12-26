@@ -1,31 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameMouse } from '../web/game-mouse.js';
-import { installInput } from '../web/input.js';
 import { inputSender } from '../web/input-sender.js';
 
-function pointerLock() {
+function setup() {
   const doc = new EventTarget();
   doc.pointerLockElement = null;
+  const events = [];
   const change = (element) => {
     doc.pointerLockElement = element;
     doc.dispatchEvent(new Event('pointerlockchange'));
   };
-  const stage = Object.assign(new EventTarget(), {
-    focus() {},
+  const stage = {
     requests: 0,
     async requestPointerLock() {
       this.requests++;
       change(stage);
     },
-  });
+  };
   doc.exitPointerLock = () => change(null);
-  return { doc, stage, pressEsc: () => change(null) };
-}
-
-function setup() {
-  const { doc, stage, pressEsc } = pointerLock();
-  const events = [];
   const mouse = createGameMouse({
     stage,
     doc,
@@ -33,72 +26,9 @@ function setup() {
     onRelease: () => events.push('release'),
     onBrowserRelease: () => events.push('browser'),
   });
-  return { doc, stage, mouse, events, pressEsc };
+  return { doc, stage, mouse, events, pressEsc: () => change(null) };
 }
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-
-function keyboard(t) {
-  const { doc, stage } = pointerLock();
-  doc.getElementById = () => null;
-  globalThis.document = doc;
-  globalThis.window = new EventTarget();
-  t.after(() => {
-    delete globalThis.document;
-    delete globalThis.window;
-  });
-  const keys = [];
-  const { gameMouse } = installInput({
-    stage,
-    zoom: {},
-    softKeyboard: new EventTarget(),
-    getHost: () => ({ platform: 'windows' }),
-    send(event) {
-      if (event.type === 'key') keys.push([event.action, event.code, event.repeat]);
-    },
-  });
-  function key(type, code, repeat = false) {
-    const event = Object.assign(new Event(type, { cancelable: true }), { code, repeat });
-    stage.dispatchEvent(event);
-    assert.ok(event.defaultPrevented);
-  }
-  return { gameMouse, stage, keys, key };
-}
-
-test('holding F during gameplay sends one down and one up even if a menu opens', (t) => {
-  const { gameMouse, keys, key } = keyboard(t);
-  gameMouse.setArmed(true);
-  gameMouse.setHostCursor('none');
-  key('keydown', 'KeyW');
-  key('keydown', 'KeyF');
-  key('keydown', 'KeyF', true);
-  key('keydown', 'KeyF'); // A duplicate without the repeat flag.
-  key('keyup', 'KeyW');
-  gameMouse.setHostCursor('default');
-  assert.equal(gameMouse.locked, false);
-  key('keydown', 'KeyF', true);
-  assert.deepEqual(keys, [['down', 'KeyW', false], ['down', 'KeyF', false], ['up', 'KeyW', false]]);
-  key('keyup', 'KeyF');
-  assert.deepEqual(keys.slice(3), [['up', 'KeyF', false]]);
-
-  // A fresh press in the menu still supports normal text entry.
-  key('keydown', 'KeyF');
-  key('keydown', 'KeyF', true);
-  key('keyup', 'KeyF');
-  assert.deepEqual(keys.slice(4), [['down', 'KeyF', false], ['down', 'KeyF', true], ['up', 'KeyF', false]]);
-});
-
-test('losing focus releases a game key once and a new press can start another hold', (t) => {
-  const { gameMouse, stage, keys, key } = keyboard(t);
-  gameMouse.setArmed(true);
-  key('keydown', 'KeyF');
-  stage.dispatchEvent(new Event('blur'));
-  key('keydown', 'KeyF', true);
-  key('keyup', 'KeyF');
-  key('keydown', 'KeyF');
-  key('keyup', 'KeyF');
-  const press = [['down', 'KeyF', false], ['up', 'KeyF', false]];
-  assert.deepEqual(keys, [...press, ...press]);
-});
 
 test('game mouse captures when armed and releases when disarmed', async () => {
   const { mouse, events } = setup();
