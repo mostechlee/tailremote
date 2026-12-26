@@ -8,6 +8,7 @@ import { recordShortcut, shortcutLabel } from './shortcut.js';
 export function formatNetworkPath(path) {
   if (!path) return '';
   if (path === 'direct') return 'Direct';
+  if (path === 'peer-relay') return 'Peer relay';
   if (path.startsWith('relay:')) {
     const region = path.slice(6).trim();
     return region ? 'DERP (' + region + ')' : 'DERP';
@@ -44,17 +45,6 @@ export function segmentedField(parent, label, choices, selected, onChange) {
   return row;
 }
 
-function selectField(parent, label, choices, selected, onChange) {
-  const row = el('label', null, 'field');
-  const select = el('select');
-  for (const [value, title] of choices) select.add(new Option(title, value));
-  select.value = selected;
-  select.onchange = () => onChange(select.value);
-  row.append(el('span', label), select);
-  parent.append(row);
-  return row;
-}
-
 export function renderStreamPanel({
   panel,
   content,
@@ -71,7 +61,6 @@ export function renderStreamPanel({
   setCrosshair,
   getCurrent,
   save,
-  codecName,
   preference,
   setDataSaver,
   refreshHud,
@@ -180,18 +169,6 @@ export function renderStreamPanel({
   const details = el('details');
   const summary = el('summary', t('panel.advanced'));
   details.append(summary);
-  const browserCodecs = window.RTCRtpReceiver?.getCapabilities?.('video')?.codecs;
-  const supported = (getHost().codecs || []).filter(
-    (c) => !browserCodecs || browserCodecs.some((b) => codecName(b.mimeType) === codecName(c)),
-  );
-  const codecRow = selectField(
-    details,
-    t('panel.codec'),
-    [['auto', t('panel.automatic')], ...supported.map((c) => [c, c])],
-    prefs.codec,
-    (v) => preference('codec', v),
-  );
-  const codecSelect = codecRow.querySelector('select');
   if (getDisplay()?.hdr === true) {
     segmentedField(details, t('panel.hdr'), [['off', t('panel.off')], ['on', t('panel.on')]],
       prefs.hdr ? 'on' : 'off', (v) => preference('hdr', v === 'on'));
@@ -309,7 +286,7 @@ export function renderStreamPanel({
     );
   }
   async function readSender(session) {
-    if (samplingSender || !session?.id || !isVisible(session)) return;
+    if (samplingSender || !session?.id || session.pc.connectionState !== 'connected' || !isVisible(session)) return;
     samplingSender = true;
     try {
       const record = await api('/api/sessions/' + encodeURIComponent(session.id) + '/stats');
@@ -339,8 +316,6 @@ export function renderStreamPanel({
     );
     if (!inbound) return;
     const codec = report.get(inbound.codecId)?.mimeType?.split('/')[1];
-    if (codec && getPrefs()?.codec === 'auto')
-      codecSelect.options[0].text = t('panel.automaticCodec', { codec });
     if (!details.open) return;
     const pair = report.get(report.get(inbound.transportId)?.selectedCandidatePairId);
     const dt = previousReceiver ? (inbound.timestamp - previousReceiver.timestamp) / 1000 : 0;
