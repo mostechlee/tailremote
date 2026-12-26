@@ -5,7 +5,8 @@ param(
     [string]$Cache=(Join-Path $env:LOCALAPPDATA 'TailRemoteBuild'),
     [switch]$Tests,
     [switch]$UnitTests,
-    [switch]$HttpTests
+    [switch]$HttpTests,
+    [string]$PythonExecutable
 )
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
@@ -18,10 +19,12 @@ $build="$Cache/build-$Architecture"
 $platform='x64'
 $buildUnitTests=if($Tests -or $UnitTests){'ON'}else{'OFF'}
 $buildHttpTests=if($HttpTests){'ON'}else{'OFF'}
+$pythonArgs = @()
+if ($PythonExecutable) { $pythonArgs += "-DPython3_EXECUTABLE=$PythonExecutable" }
 & cmake -S "$root/windows" -B $build -A $platform `
     "-DTAILREMOTE_BUILD_TESTS=$buildUnitTests" `
     "-DTAILREMOTE_HTTP_TESTS=$buildHttpTests" `
-    "-DTAILREMOTE_VERSION=$Version" | Out-Host
+    "-DTAILREMOTE_VERSION=$Version" @pythonArgs | Out-Host
 if($LASTEXITCODE -ne 0){throw 'CMake configure failed'}
 & cmake --build $build --config Release --parallel | Out-Host
 if($LASTEXITCODE -ne 0){throw 'Windows build failed'}

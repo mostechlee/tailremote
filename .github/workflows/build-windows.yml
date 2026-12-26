@@ -94,7 +94,9 @@ jobs:
         id: build
         shell: pwsh
         run: |
-          $out = (& ./windows/build.ps1 -Architecture x64 -Version "${{ steps.meta.outputs.version }}" -Cache "${{ steps.meta.outputs.cache }}" -UnitTests -HttpTests | Select-Object -Last 1)
+          # Use the same interpreter for CTest and the release dependencies below.
+          $python = (python -c "import sys; print(sys.executable)").Trim()
+          $out = (& ./windows/build.ps1 -Architecture x64 -Version "${{ steps.meta.outputs.version }}" -Cache "${{ steps.meta.outputs.cache }}" -UnitTests -HttpTests -PythonExecutable $python | Select-Object -Last 1)
           if (-not (Test-Path -LiteralPath (Join-Path $out 'TailRemote.exe'))) {
             throw "TailRemote.exe not found in $out"
           }
