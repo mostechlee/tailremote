@@ -191,7 +191,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     latched: new Set(),
   };
   let lastClick = { button: -1, count: 0 };
-  const held = new Set();
+  const held = new Map(); // Physical key -> whether the press began with the mouse locked.
   const wireHeld = new Set();
   const resolvedCodes = new Map();
   const physicalToWire = new Map();
@@ -380,7 +380,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       // Skip a deliberate release shortcut, a held Esc the host already has, and focus loss.
       const { mods, code } = getReleaseKey();
       let heldMods = 0;
-      for (const key of held) heldMods |= modifierBits[key] || 0;
+      for (const key of held.keys()) heldMods |= modifierBits[key] || 0;
       if (held.has('Escape') || (code === 'Escape' && (heldMods & mods) === mods)) return;
       setTimeout(() => {
         if (document.hasFocus() && !gameMouse.locked) keyTap('Escape');
@@ -572,6 +572,12 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       const prev = matchesResolvedEntry(raw, event, entry) ? entry.code : undefined;
       code = event.repeat && prev ? prev : resolveKeyCode(event);
       if (!code) return;
+      // Games need one down until keyup, even when holding the key opens a menu.
+      // Also ignore orphaned repeats after focus loss while the mouse is locked.
+      if (held.get(code) || (gameMouse.locked && event.repeat)) {
+        event.preventDefault();
+        return;
+      }
       if (prev && prev !== code) {
         resolvedCodes.delete(raw);
         if (held.delete(prev)) {
@@ -614,7 +620,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       const isNativePaste = isMacClient
         ? (event.metaKey && !event.ctrlKey && !event.shiftKey)
         : (event.ctrlKey && !event.metaKey);
-      held.add(code);
+      held.set(code, gameMouse.locked);
       clearPendingPaste();
       if (!isNativePaste) {
         event.preventDefault();
@@ -654,7 +660,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     event.preventDefault();
     let wireCode;
     if (down) {
-      held.add(code);
+      held.set(code, gameMouse.locked);
       wireCode = mapWireCode(code);
       if (wireCode !== code) physicalToWire.set(code, wireCode);
     } else {
