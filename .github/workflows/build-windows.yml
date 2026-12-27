@@ -28,6 +28,16 @@ on:
       - 'tests/media/**'
       - '.github/workflows/build-windows.yml'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      candidate:
+        description: Commit in the game-mouse-source bundle from the calling workflow
+        type: string
+        required: true
+    outputs:
+      packages:
+        description: Download link for the verified installer and portable ZIP
+        value: ${{ jobs.build-windows.outputs.packages }}
 
 permissions:
   contents: read
@@ -43,9 +53,30 @@ jobs:
   build-windows:
     name: Build Windows x64
     runs-on: windows-latest
+    outputs:
+      packages: ${{ steps.packages.outputs.artifact-url }}
     steps:
       - name: Checkout repository
+        if: ${{ !inputs.candidate }}
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Download the unpushed merge
+        if: inputs.candidate
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: game-mouse-source
+          path: ${{ runner.temp }}
+
+      - name: Check out the exact candidate
+        if: inputs.candidate
+        shell: bash
+        env:
+          CANDIDATE: ${{ inputs.candidate }}
+        run: |
+          git clone --quiet "$RUNNER_TEMP/source.bundle" .
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
 
       - name: Cache Mbed TLS (Windows x64)
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -137,6 +168,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload unsigned Windows x64 packages
+        id: packages
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows-x64-unsigned-packages
