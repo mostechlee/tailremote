@@ -36,6 +36,9 @@ int tr_capture_list_displays_cached(tr_display_t *out, int max_out) {
 
 static struct {
     int move_calls;
+    int relative_calls;
+    int relative_dx;
+    int relative_dy;
     double move_x;
     double move_y;
     int btn_calls;
@@ -62,6 +65,13 @@ void tr_input_mouse_move(tr_input_t *in, double norm_x, double norm_y) {
     g_fb.move_calls++;
     g_fb.move_x = norm_x;
     g_fb.move_y = norm_y;
+}
+
+void tr_input_mouse_move_relative(tr_input_t *in, int dx, int dy) {
+    (void)in;
+    g_fb.relative_calls++;
+    g_fb.relative_dx = dx;
+    g_fb.relative_dy = dy;
 }
 
 void tr_input_mouse_button(tr_input_t *in, uint32_t button_index, bool down) {
@@ -347,11 +357,20 @@ int main(void) {
     make_mouse_move(mm, 16384u, 16384u, 1u);
     tr_host_media_on_datachannel_message(&s, mm, sizeof(mm));
     CHECK(g_fb.up_count == 0 && g_fb.move_calls == 2);
+    const uint8_t rel[] = {0x0B, 0, 4, 0, 0xFB, 0xFF};
+    tr_host_media_on_datachannel_message(&s, rel, sizeof(rel));
+    CHECK(g_fb.up_count == 0 && g_fb.relative_calls == 0);
     make_pen(pkt, 3u, false, false, false, false, 32768u, 16384u, 0u, 0, 0, 0u, 0u, 12u);
     tr_host_media_on_datachannel_message(&s, pkt, sizeof(pkt));
     make_mouse_move(mm, 16384u, 16384u, 2u);
     tr_host_media_on_datachannel_message(&s, mm, sizeof(mm));
     CHECK(g_fb.up_count == 1 && g_fb.move_calls == 4);
+
+    make_pen(pkt, 0u, false, false, false, false, 1000u, 1000u, 0u, 0, 0, 0u, 0u, 13u);
+    tr_host_media_on_datachannel_message(&s, pkt, sizeof(pkt));
+    tr_host_media_on_datachannel_message(&s, rel, sizeof(rel));
+    CHECK(g_fb.relative_calls == 1 && g_fb.relative_dx == 4 && g_fb.relative_dy == -5);
+    CHECK(g_fb.move_calls == 5 && g_fb.up_count == 1);
 
     make_pen(pkt, 1u, false, false, false, false, 1000u, 1000u, 40000u, 0, 0, 0u, 0u, 14u);
     tr_host_media_on_datachannel_message(&s, pkt, sizeof(pkt));
