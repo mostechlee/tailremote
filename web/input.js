@@ -194,7 +194,10 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   const isAndroidTouch = isAndroidTouchDevice(touchViewer);
   const held = new Set();
   const wireHeld = new Set();
-  const keyResolver = createKeyCodeResolver(held, { androidFallback: isAndroidTouch });
+  const keyResolver = createKeyCodeResolver(held, {
+    androidFallback: isAndroidTouch,
+    getHostPlatform: () => getHost?.()?.platform || '',
+  });
   const physicalToWire = new Map();
   const metaChordKeys = new Set();
   const pendingModReleases = new Map();

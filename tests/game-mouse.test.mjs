@@ -138,7 +138,7 @@ function channel(bufferedAmount = 0) {
     send(data) {
       const bytes = data instanceof ArrayBuffer ? new Uint8Array(data.slice(0)) : data.slice();
       const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-      frames.push(bytes[0] === 0x09 ? [9, view.getInt16(2, true), view.getInt16(4, true)] : [...bytes]);
+      frames.push(bytes[0] === 0x0b ? [bytes[0], view.getInt16(2, true), view.getInt16(4, true)] : [...bytes]);
     },
   };
 }
@@ -153,7 +153,7 @@ test('relative moves accumulate without loss under backpressure and flush before
   send(rel('down', { button: 2 }));
   send(rel('move', { dx: 0.75, dy: 0 }));
   send(rel('up', { button: 2 }));
-  assert.deepEqual(reliable.frames, [[9, 21, -8], [10, 0, 2, 1], [9, 1, 0], [10, 0, 2, 0]]);
+  assert.deepEqual(reliable.frames, [[11, 21, -8], [10, 0, 2, 1], [11, 1, 0], [10, 0, 2, 0]]);
 });
 
 test('entering relative mode cancels absolute moves that would warp the cursor', async () => {

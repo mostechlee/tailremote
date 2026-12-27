@@ -6,8 +6,9 @@ const BIN_KEY_DOWN = 0x05;
 const BIN_KEY_UP = 0x06;
 const BIN_TEXT = 0x07;
 const BIN_MAGNIFY = 0x08;
-const BIN_MOUSE_MOVE_REL = 0x09;
+// 0x09 is reserved for pen input in the host protocol.
 const BIN_MOUSE_BUTTON_REL = 0x0a;
+const BIN_MOUSE_MOVE_REL = 0x0b;
 
 const BIN_CURSOR_EMBEDDED = 0x10;
 const BIN_CURSOR_SHAPE = 0x11;

@@ -772,7 +772,7 @@ void testRelativeMouse() {
     RecordedSink sink;
     Input input(RECT{0, 0, 1920, 1080}, &RecordedSink::callback, &sink);
 
-    const uint8_t move[] = {0x09, 0, 0x2C, 0x01, 0xFB, 0xFF}; // dx=300, dy=-5
+    const uint8_t move[] = {0x0B, 0, 0x2C, 0x01, 0xFB, 0xFF}; // dx=300, dy=-5
     input.receiveBinary(move, sizeof(move));
     CHECK(sink.events.size() == 1 && sink.events[0].type == INPUT_MOUSE);
     CHECK(sink.events[0].mi.dwFlags == MOUSEEVENTF_MOVE);
