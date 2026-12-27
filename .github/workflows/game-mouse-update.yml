@@ -1,0 +1,160 @@
+name: Game mouse • Update and build
+run-name: ${{ inputs.rebuild && 'Rebuild game mouse for Windows' || 'Check TailRemote stable release' }}
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      rebuild:
+        description: Rebuild even if the latest stable release is already integrated
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: game-mouse-upstream-sync
+  cancel-in-progress: false
+
+env:
+  GAME_BRANCH: feature/game-mouse-pointer-lock
+
+jobs:
+  prepare:
+    name: Check latest stable and prepare merge
+    if: github.repository == 'mostechlee/tailremote' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      base: ${{ steps.merge.outputs.base }}
+      candidate: ${{ steps.merge.outputs.candidate }}
+      tag: ${{ steps.merge.outputs.tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ env.GAME_BRANCH }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Find the latest non-draft, non-prerelease tag
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api repos/LewisOrton/tailremote/releases/latest --jq 'select(.draft == false and .prerelease == false) | .tag_name')
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Merge locally without pushing
+        id: merge
+        env:
+          TAG: ${{ steps.latest.outputs.tag }}
+          REBUILD: ${{ inputs.rebuild }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          flags=()
+          if [[ "$REBUILD" == true ]]; then flags+=(--rebuild); fi
+          python3 .github/game-mouse/update.py "$TAG" "${flags[@]}"
+      - name: Link to the last successful build on checks with no new release
+        if: steps.merge.outputs.candidate == ''
+        env:
+          TAG: ${{ steps.latest.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "Already up to date with $TAG. No build needed." >> "$GITHUB_STEP_SUMMARY"
+          api="repos/$GITHUB_REPOSITORY/actions"
+          gh api "$api/artifacts?name=windows-x64-unsigned-packages&per_page=20" \
+            --jq '.artifacts[] | select(.expired == false and .workflow_run.head_branch == "main") | [.workflow_run.id, .id] | @tsv' \
+            > "$RUNNER_TEMP/packages.tsv"
+          while read -r run artifact; do
+            status=$(gh api "$api/runs/$run" --jq 'select(.path == ".github/workflows/game-mouse-update.yml") | .conclusion')
+            if [[ "$status" == success ]]; then
+              url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run"
+              echo "[Download the last successful Windows x64 build]($url/artifacts/$artifact) · [Build details]($url)" >> "$GITHUB_STEP_SUMMARY"
+              break
+            fi
+          done < "$RUNNER_TEMP/packages.tsv"
+      - name: Share the exact candidate with isolated test jobs
+        if: steps.merge.outputs.candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: game-mouse-source
+          path: ${{ runner.temp }}/source.bundle
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
+  web:
+    name: Game mouse, crosshair and browser tests
+    needs: prepare
+    if: needs.prepare.outputs.candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: game-mouse-source
+          path: ${{ runner.temp }}
+      - name: Check out and test the proposed version
+        env:
+          CANDIDATE: ${{ needs.prepare.outputs.candidate }}
+          WEB_E2E_CHROME: /usr/bin/google-chrome
+        run: |
+          git clone --quiet "$RUNNER_TEMP/source.bundle" .
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test -s tests/game-mouse.test.mjs
+          test -s tests/crosshair.test.mjs
+          test -s tests/shortcut.test.mjs
+          npm install -g --ignore-scripts esbuild@0.28.2 terser@5.44.1
+          python3 scripts/minify-web.py --check
+          node --test tests/*.test.mjs
+          python3 tests/web_smoke.py
+          node --test tests/e2e/datachannel-recovery.test.mjs
+
+  windows:
+    name: Windows ${{ needs.prepare.outputs.tag }}
+    needs: prepare
+    if: needs.prepare.outputs.candidate
+    # The default branch still targets the original 2.4 release. Pin the fork's tested builder.
+    uses: mostechlee/tailremote/.github/workflows/build-windows.yml@266abcda30372f4816586e024cf8a89e08f1180e
+    with:
+      candidate: ${{ needs.prepare.outputs.candidate }}
+
+  publish:
+    name: Advance the game branch after all tests pass
+    needs: [prepare, web, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ env.GAME_BRANCH }}
+          fetch-depth: 0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: game-mouse-source
+          path: ${{ runner.temp }}
+      - name: Verify the tested commit and fast-forward only
+        env:
+          BASE: ${{ needs.prepare.outputs.base }}
+          CANDIDATE: ${{ needs.prepare.outputs.candidate }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          PACKAGES: ${{ needs.windows.outputs.packages }}
+        run: |
+          # Never run code from the candidate with the write token.
+          git fetch --no-tags "$RUNNER_TEMP/source.bundle" HEAD
+          test "$(git rev-parse FETCH_HEAD)" = "$CANDIDATE"
+          test "$(git rev-parse HEAD)" = "$BASE" || { echo "::error::Branch changed during the build"; exit 1; }
+          git merge-base --is-ancestor "$BASE" "$CANDIDATE"
+          git diff --exit-code "$BASE" "$CANDIDATE" -- .github/workflows .github/game-mouse
+          git push origin "$CANDIDATE:refs/heads/$GAME_BRANCH"
+          echo "### TailRemote $TAG with game mouse and crosshair" >> "$GITHUB_STEP_SUMMARY"
+          echo "[Download Windows x64 packages]($PACKAGES) · [Source]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$CANDIDATE)" >> "$GITHUB_STEP_SUMMARY"
