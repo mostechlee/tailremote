@@ -27,6 +27,9 @@ jobs:
     if: github.repository == 'mostechlee/tailremote' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
     outputs:
       base: ${{ steps.merge.outputs.base }}
       candidate: ${{ steps.merge.outputs.candidate }}
@@ -58,10 +61,25 @@ jobs:
           flags=()
           if [[ "$REBUILD" == true ]]; then flags+=(--rebuild); fi
           python3 .github/game-mouse/update.py "$TAG" "${flags[@]}"
-      - if: steps.merge.outputs.candidate == ''
+      - name: Link to the last successful build on checks with no new release
+        if: steps.merge.outputs.candidate == ''
         env:
           TAG: ${{ steps.latest.outputs.tag }}
-        run: echo "Already up to date with $TAG. No build needed." >> "$GITHUB_STEP_SUMMARY"
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "Already up to date with $TAG. No build needed." >> "$GITHUB_STEP_SUMMARY"
+          api="repos/$GITHUB_REPOSITORY/actions"
+          gh api "$api/artifacts?name=windows-x64-unsigned-packages&per_page=20" \
+            --jq '.artifacts[] | select(.expired == false and .workflow_run.head_branch == "main") | [.workflow_run.id, .id] | @tsv' \
+            > "$RUNNER_TEMP/packages.tsv"
+          while read -r run artifact; do
+            status=$(gh api "$api/runs/$run" --jq 'select(.path == ".github/workflows/game-mouse-update.yml") | .conclusion')
+            if [[ "$status" == success ]]; then
+              url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run"
+              echo "[Download the last successful Windows x64 build]($url/artifacts/$artifact) · [Build details]($url)" >> "$GITHUB_STEP_SUMMARY"
+              break
+            fi
+          done < "$RUNNER_TEMP/packages.tsv"
       - name: Share the exact candidate with isolated test jobs
         if: steps.merge.outputs.candidate
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
