@@ -79,6 +79,8 @@
   "gameMouse.pressKey": "キーを押す…",
   "gameMouse.sensitivity": "ゲームのマウス感度",
   "gameMouse.resetSensitivity": "ゲームのマウス感度を100%に戻す",
+  "gameMouse.rightSensitivity": "右ボタン押下時の感度",
+  "gameMouse.resetRightSensitivity": "右ボタンを押している間の感度を100%に戻す",
   "crosshair.label": "ゲームマウスの照準",
   "crosshair.thickness": "照準の太さ",
   "toolbar.keys": "キー",

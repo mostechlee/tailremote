@@ -1,4 +1,4 @@
-export const I18N_VERSION = '22bc7637f6d1';
+export const I18N_VERSION = 'a4fc612445f4';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -98,6 +98,8 @@ const EN_DICT = {
   "gameMouse.pressKey": "Press a key…",
   "gameMouse.sensitivity": "Game sensitivity",
   "gameMouse.resetSensitivity": "Reset game mouse sensitivity to 100%",
+  "gameMouse.rightSensitivity": "Right button held",
+  "gameMouse.resetRightSensitivity": "Reset sensitivity while holding the right mouse button to 100%",
   "crosshair.label": "Game mouse crosshair",
   "crosshair.thickness": "Crosshair thickness",
   "toolbar.keys": "Keys",

@@ -46,11 +46,11 @@ export function segmentedField(parent, label, choices, selected, onChange) {
   return row;
 }
 
-function sensitivityField(mouse) {
+function sensitivityField(setting, id, labelText, resetTitle) {
   const row = el('div', null, 'field rangeField');
-  const label = el('label', t('gameMouse.sensitivity'));
+  const label = el('label', labelText);
   const range = el('input');
-  range.id = label.htmlFor = 'gameMouseSensitivity';
+  range.id = label.htmlFor = id;
   range.type = 'range';
   range.min = String(MIN_SENSITIVITY);
   range.max = String(MAX_SENSITIVITY);
@@ -59,20 +59,20 @@ function sensitivityField(mouse) {
   value.htmlFor.add(range.id);
   const reset = el('button', '↺', 'resetSensitivity');
   reset.type = 'button';
-  reset.title = t('gameMouse.resetSensitivity');
+  reset.title = resetTitle;
   reset.setAttribute('aria-label', reset.title);
   const refresh = () => {
-    range.value = String(mouse.sensitivity);
+    range.value = String(setting.percent);
     value.textContent = range.value + '%';
     range.setAttribute('aria-valuetext', value.textContent);
-    reset.disabled = mouse.sensitivity === 100;
+    reset.disabled = setting.percent === 100;
   };
   range.oninput = () => {
-    mouse.setSensitivity(range.value);
+    setting.set(range.value);
     refresh();
   };
   reset.onclick = () => {
-    mouse.setSensitivity(100);
+    setting.set(100);
     refresh();
     range.focus();
   };
@@ -158,7 +158,13 @@ export function renderStreamPanel({
       label();
     };
     row.append(el('span', t('gameMouse.releaseKey')), button);
-    content.append(row, sensitivityField(input.gameMouse));
+    content.append(
+      row,
+      sensitivityField(input.gameMouse.sensitivity, 'gameMouseSensitivity',
+        t('gameMouse.sensitivity'), t('gameMouse.resetSensitivity')),
+      sensitivityField(input.gameMouse.rightSensitivity, 'gameMouseRightSensitivity',
+        t('gameMouse.rightSensitivity'), t('gameMouse.resetRightSensitivity')),
+    );
 
     const sizeRow = el('label', null, 'field rangeField');
     const range = el('input');

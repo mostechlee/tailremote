@@ -32,21 +32,48 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 test('game sensitivity preserves the original deltas at 100% and never scales menu motion', async () => {
   const { mouse } = setup();
-  assert.equal(mouse.sensitivity, 100);
+  assert.equal(mouse.sensitivity.percent, 100);
   mouse.setArmed(true);
   await settle();
   assert.deepEqual(mouse.scaleMotion(2.5, -1.25), { dx: 2.5, dy: -1.25 });
-  mouse.setSensitivity(125);
+  mouse.sensitivity.set(125);
   assert.deepEqual(mouse.scaleMotion(12, -8), { dx: 15, dy: -10 });
   mouse.toggle();
   assert.deepEqual(mouse.scaleMotion(12, -8), { dx: 12, dy: -8 });
+});
+
+test('only captured right-button motion uses the separate sensitivity', async () => {
+  const { mouse } = setup();
+  mouse.setArmed(true);
+  await settle();
+  assert.deepEqual(mouse.scaleMotion(100, -200, true), { dx: 95, dy: -190 });
+  assert.deepEqual(mouse.scaleMotion(100, -200, false), { dx: 100, dy: -200 });
+  mouse.sensitivity.set(110);
+  mouse.rightSensitivity.set(90);
+  assert.deepEqual(mouse.scaleMotion(100, -200, true), { dx: 90, dy: -180 });
+  assert.deepEqual(mouse.scaleMotion(100, -200, false), { dx: 110, dy: -220 });
+  mouse.toggle();
+  assert.deepEqual(mouse.scaleMotion(100, -200, true), { dx: 100, dy: -200 });
+});
+
+test('alternating right-button and normal motion retains separate fractional counts', () => {
+  const { mouse } = setup();
+  mouse.setArmed(true);
+  mouse.sensitivity.set(83);
+  let normal = 0, held = 0;
+  for (let i = 0; i < 100; i++) {
+    held += mouse.scaleMotion(-1, 0, true).dx;
+    normal += mouse.scaleMotion(1, 0, false).dx;
+  }
+  assert.equal(held, -95);
+  assert.equal(normal, 83);
 });
 
 test('one-count game movements travel as far as a single large movement on both axes', () => {
   const { mouse } = setup();
   mouse.setArmed(true);
   for (const percent of [25, 67, 95, 99, 100, 101, 125, 200]) {
-    mouse.setSensitivity(percent);
+    mouse.sensitivity.set(percent);
     let x = 0, y = 0;
     for (let i = 0; i < 100; i++) {
       const { dx, dy } = mouse.scaleMotion(1, -1);
@@ -61,7 +88,7 @@ test('one-count game movements travel as far as a single large movement on both 
 
 test('fractional game motion cannot leak through a menu or a sensitivity change', async () => {
   const { mouse } = setup();
-  mouse.setSensitivity(40);
+  mouse.sensitivity.set(40);
   mouse.setArmed(true);
   await settle();
   mouse.scaleMotion(1, 1);
@@ -70,7 +97,7 @@ test('fractional game motion cannot leak through a menu or a sensitivity change'
   await settle();
   assert.equal(mouse.locked, true);
   assert.deepEqual(mouse.scaleMotion(1, 1), { dx: 0, dy: 0 });
-  mouse.setSensitivity(30);
+  mouse.sensitivity.set(30);
   assert.deepEqual(mouse.scaleMotion(1, 1), { dx: 0, dy: 0 });
   assert.deepEqual(mouse.scaleMotion(1, 1), { dx: 1, dy: 1 });
 });
@@ -81,11 +108,16 @@ test('game mouse remembers a valid sensitivity and ignores malformed values', ()
   const storage = { getItem: (k) => saved.get(k), setItem: (k, v) => saved.set(k, v) };
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
   try {
-    setup().mouse.setSensitivity('105');
-    assert.equal(setup().mouse.sensitivity, 105);
+    setup().mouse.sensitivity.set('105');
+    setup().mouse.rightSensitivity.set('91');
+    assert.equal(setup().mouse.sensitivity.percent, 105);
+    assert.equal(setup().mouse.rightSensitivity.percent, 91);
+    setup().mouse.rightSensitivity.set(100);
+    assert.equal(setup().mouse.rightSensitivity.percent, 100);
+    assert.equal(setup().mouse.sensitivity.percent, 105);
     for (const bad of ['NaN', '-5', '24', '201', '96.5', '']) {
       saved.set('tailremote.gameMouseSensitivity', bad);
-      assert.equal(setup().mouse.sensitivity, 100);
+      assert.equal(setup().mouse.sensitivity.percent, 100);
     }
   } finally {
     if (original) Object.defineProperty(globalThis, 'localStorage', original);

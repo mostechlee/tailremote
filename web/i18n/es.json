@@ -79,6 +79,8 @@
   "gameMouse.pressKey": "Pulsa una tecla…",
   "gameMouse.sensitivity": "Sensibilidad en juego",
   "gameMouse.resetSensitivity": "Restablecer la sensibilidad del ratón en el juego al 100 %",
+  "gameMouse.rightSensitivity": "Con botón derecho",
+  "gameMouse.resetRightSensitivity": "Restablecer la sensibilidad al mantener el botón derecho al 100 %",
   "crosshair.label": "Mira del ratón de juego",
   "crosshair.thickness": "Grosor de la mira",
   "toolbar.keys": "Teclas",

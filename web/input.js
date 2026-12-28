@@ -436,7 +436,8 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     if (gameMouse.locked) {
       reconcileButtons(event);
       if (event.movementX || event.movementY) {
-        const { dx, dy } = gameMouse.scaleMotion(event.movementX, event.movementY);
+        const rightHeld = Boolean(state.buttons & buttonBits[2]);
+        const { dx, dy } = gameMouse.scaleMotion(event.movementX, event.movementY, rightHeld);
         if (dx || dy) relativePointer('move', 0, modifiers(event), dx, dy);
       }
       return;

@@ -79,6 +79,8 @@
   "gameMouse.pressKey": "Taste drücken…",
   "gameMouse.sensitivity": "Spielempfindlichkeit",
   "gameMouse.resetSensitivity": "Mausempfindlichkeit im Spiel auf 100 % zurücksetzen",
+  "gameMouse.rightSensitivity": "Rechts gedrückt",
+  "gameMouse.resetRightSensitivity": "Empfindlichkeit bei gedrückter rechter Maustaste auf 100 % zurücksetzen",
   "crosshair.label": "Fadenkreuz für Spielmaus",
   "crosshair.thickness": "Fadenkreuz-Stärke",
   "toolbar.keys": "Tasten",

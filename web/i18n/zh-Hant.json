@@ -79,6 +79,8 @@
   "gameMouse.pressKey": "請按鍵…",
   "gameMouse.sensitivity": "遊戲滑鼠靈敏度",
   "gameMouse.resetSensitivity": "將遊戲滑鼠靈敏度重設為 100%",
+  "gameMouse.rightSensitivity": "按住右鍵時的靈敏度",
+  "gameMouse.resetRightSensitivity": "將按住右鍵時的靈敏度重設為 100%",
   "crosshair.label": "遊戲滑鼠準星",
   "crosshair.thickness": "準星粗細",
   "toolbar.keys": "鍵盤",
