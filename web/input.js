@@ -387,12 +387,6 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       stage.focus({ preventScroll: true });
     },
     onRelease: releaseButtons,
-    onMove(event) {
-      reconcileButtons(event);
-      if (event.movementX || event.movementY) {
-        relativePointer('move', 0, modifiers(event), event.movementX, event.movementY);
-      }
-    },
     onBrowserRelease() {
       // Without Keyboard Lock the browser consumes Esc to end the capture, so pass it on to the game.
       // Skip a deliberate release shortcut, a held Esc the host already has, and focus loss.
@@ -440,7 +434,10 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
   });
   window.addEventListener('mousemove', (event) => {
     if (gameMouse.locked) {
-      gameMouse.mouseMove(event);
+      reconcileButtons(event);
+      if (event.movementX || event.movementY) {
+        relativePointer('move', 0, modifiers(event), event.movementX, event.movementY);
+      }
       return;
     }
     updateHudAvoidance(event.clientX, event.clientY);

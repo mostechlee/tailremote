@@ -173,7 +173,6 @@ export function inputSender(channel, mouseChannel) {
   const UNREL_SETTLE_JUMP_MS = [4, 12, 28, 70, 160];
   const moveBuf = new ArrayBuffer(10);
   const moveView = new DataView(moveBuf);
-  const relMoveView = new DataView(new ArrayBuffer(6));
   const buttonBuf = new ArrayBuffer(11);
   const buttonView = new DataView(buttonBuf);
   const wheelBuf = new ArrayBuffer(15);
@@ -319,8 +318,6 @@ export function inputSender(channel, mouseChannel) {
   // Relative (game mouse) motion uses the ordered reliable channel: a lost delta would skew the camera.
   function flushRelMove(force = false) {
     if (!pendingRelMove || channel.readyState !== 'open') return;
-    // A drain notification after each send must not start a timer for an empty move.
-    if (Math.abs(pendingRelMove.dx) < 1 && Math.abs(pendingRelMove.dy) < 1) return;
     if (!force) {
       if ((channel.bufferedAmount || 0) > 0) return;
       const wait = MOVE_BASE_INTERVAL_MS - (performance.now() - lastRelMoveTime);
@@ -338,11 +335,7 @@ export function inputSender(channel, mouseChannel) {
     const dx = toI16(pendingRelMove.dx);
     const dy = toI16(pendingRelMove.dy);
     if (!dx && !dy) return;
-    if (relMoveTimer) {
-      clearTimeout(relMoveTimer);
-      relMoveTimer = 0;
-    }
-    const view = relMoveView;
+    const view = new DataView(new ArrayBuffer(6));
     view.setUint8(0, BIN_MOUSE_MOVE_REL);
     view.setUint8(1, pendingRelMove.modifiers & 0xff);
     view.setInt16(2, dx, true);
@@ -368,10 +361,11 @@ export function inputSender(channel, mouseChannel) {
     lastSentY = -1;
     flushWheel(true);
     if (event.action === 'move') {
-      pendingRelMove ??= { dx: 0, dy: 0, modifiers: 0 };
-      pendingRelMove.dx += event.dx;
-      pendingRelMove.dy += event.dy;
-      pendingRelMove.modifiers = event.modifiers || 0;
+      pendingRelMove = {
+        dx: (pendingRelMove?.dx || 0) + event.dx,
+        dy: (pendingRelMove?.dy || 0) + event.dy,
+        modifiers: event.modifiers || 0,
+      };
       flushRelMove();
       return;
     }

@@ -1,7 +1,7 @@
 // Game mouse: Pointer Lock capture so 3D games keep receiving motion past the screen edge.
 // Hosts that report a hidden cursor ('none') drive capture automatically once armed: capture while
 // the game hides the cursor, hand back the normal cursor when a menu shows it.
-export function createGameMouse({ stage, doc = document, onCapture, onRelease, onBrowserRelease, onChange, onMove }) {
+export function createGameMouse({ stage, doc = document, onCapture, onRelease, onBrowserRelease, onChange }) {
   const supported = typeof stage.requestPointerLock === 'function';
   let armed = false;
   let locked = false;
@@ -13,16 +13,6 @@ export function createGameMouse({ stage, doc = document, onCapture, onRelease, o
   let needsClick = true;
   // Set by the release key: clicks go to the host until the key is pressed again.
   let released = false;
-  let usingRawMoves = false;
-
-  // Start with mousemove on every capture. Some browsers expose pointerrawupdate
-  // without producing usable deltas under Pointer Lock. Once it works, consume
-  // only that stream: mousemove repeats the same motion later, often coalesced.
-  function rawMove(event) {
-    if (event.pointerType !== 'mouse' || !(event.movementX || event.movementY)) return;
-    usingRawMoves = true;
-    onMove(event);
-  }
 
   const wantsCapture = () => armed && !released && (!hostHidesCursor || hostCursor === 'none');
 
@@ -54,14 +44,11 @@ export function createGameMouse({ stage, doc = document, onCapture, onRelease, o
     if (next === locked) return;
     if (next) {
       locked = true;
-      usingRawMoves = false;
-      if (onMove) doc.addEventListener('pointerrawupdate', rawMove, { passive: true });
       releasing = false;
       needsClick = true; // Stays true if the browser, not release(), ends the lock.
       onCapture?.();
       if (!wantsCapture()) release();
     } else {
-      doc.removeEventListener('pointerrawupdate', rawMove);
       onRelease?.();
       locked = false;
       if (!releasing) onBrowserRelease?.();
@@ -77,9 +64,6 @@ export function createGameMouse({ stage, doc = document, onCapture, onRelease, o
     get wantsClick() { return supported && !locked && wantsCapture(); },
     capture,
     get released() { return released; },
-    mouseMove(event) {
-      if (locked && !usingRawMoves) onMove?.(event);
-    },
     // Release key: free the mouse, e.g. for a menu, or capture it again.
     toggle() {
       if (locked) {

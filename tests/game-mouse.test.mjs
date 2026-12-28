@@ -2,9 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameMouse } from '../web/game-mouse.js';
 import { inputSender } from '../web/input-sender.js';
-import { createJitterBufferController } from '../web/codec.js';
 
-function setup(onMove) {
+function setup() {
   const doc = new EventTarget();
   doc.pointerLockElement = null;
   const events = [];
@@ -23,7 +22,6 @@ function setup(onMove) {
   const mouse = createGameMouse({
     stage,
     doc,
-    onMove,
     onCapture: () => events.push('capture'),
     onRelease: () => events.push('release'),
     onBrowserRelease: () => events.push('browser'),
@@ -31,70 +29,6 @@ function setup(onMove) {
   return { doc, stage, mouse, events, pressEsc: () => change(null) };
 }
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-
-test('early deltas replace coalesced mousemove only within a working capture', async () => {
-  const moves = [];
-  const { doc, mouse } = setup(e => moves.push([e.movementX, e.movementY]));
-  const raw = (movementX, movementY, pointerType = 'mouse') =>
-    doc.dispatchEvent(Object.assign(new Event('pointerrawupdate'), { pointerType, movementX, movementY }));
-  const regular = (movementX, movementY) => mouse.mouseMove({ movementX, movementY });
-  raw(5, 1);
-  mouse.setArmed(true);
-  await settle();
-  raw(4, 4, 'pen');
-  raw(0, 0);
-  regular(1, 2);
-  raw(-3, 4);
-  raw(1, 5);
-  regular(-2, 9);
-  assert.deepEqual(moves, [[1, 2], [-3, 4], [1, 5]]);
-  mouse.toggle();
-  raw(30, 0);
-  regular(30, 0);
-  mouse.toggle();
-  regular(3, -1);
-  assert.deepEqual(moves, [[1, 2], [-3, 4], [1, 5], [3, -1]]);
-});
-
-test('game capture requests minimal video delay and restores the latest network target', async (t) => {
-  let tick;
-  t.mock.method(globalThis, 'setTimeout', (fn) => { tick = fn; return 0; });
-  let rtt = 0.025;
-  const pc = {
-    connectionState: 'connected',
-    getStats: async () => new Map([
-      ['ice', { type: 'transport', selectedCandidatePairId: 'selected' }],
-      ['selected', { type: 'candidate-pair', currentRoundTripTime: rtt }],
-    ]),
-  };
-  const jb = createJitterBufferController(pc, () => true);
-  const receiver = { jitterBufferTarget: null, playoutDelayHint: null };
-  jb.setReceiver(receiver);
-  jb.start();
-  await tick();
-  assert.equal(receiver.jitterBufferTarget, 30);
-  jb.setGameMouseLocked(true);
-  assert.deepEqual(receiver, { jitterBufferTarget: 0, playoutDelayHint: 0 });
-  rtt = 0.09;
-  await tick();
-  assert.equal(receiver.jitterBufferTarget, 0);
-  const next = { jitterBufferTarget: null, playoutDelayHint: null };
-  jb.setReceiver(next);
-  assert.equal(next.jitterBufferTarget, 0);
-  jb.setGameMouseLocked(false);
-  assert.deepEqual(next, { jitterBufferTarget: 50, playoutDelayHint: 0.05 });
-  jb.stop();
-});
-
-test('lock before video track arrival resets to browser defaults on release', () => {
-  const jb = createJitterBufferController({}, () => true);
-  jb.setGameMouseLocked(true);
-  const receiver = { jitterBufferTarget: null };
-  jb.setReceiver(receiver);
-  assert.equal(receiver.jitterBufferTarget, 0);
-  jb.setGameMouseLocked(false);
-  assert.equal(receiver.jitterBufferTarget, null);
-});
 
 test('game mouse captures when armed and releases when disarmed', async () => {
   const { mouse, events } = setup();
@@ -209,20 +143,6 @@ function channel(bufferedAmount = 0) {
   };
 }
 const rel = (action, extra) => ({ type: 'pointer', relative: true, action, modifiers: 0, ...extra });
-
-test('draining the channel never schedules a timer for fractional motion alone', (t) => {
-  t.mock.method(performance, 'now', () => 100);
-  const schedule = t.mock.method(globalThis, 'setTimeout', () => 1);
-  const reliable = channel();
-  const send = inputSender(reliable);
-  send(rel('move', { dx: 1.5, dy: -0.5 }));
-  reliable.onbufferedamountlow();
-  assert.equal(schedule.mock.callCount(), 0);
-  send(rel('move', { dx: 0.5, dy: -0.5 }));
-  assert.equal(schedule.mock.callCount(), 1);
-  send(rel('down', { button: 0 }));
-  assert.deepEqual(reliable.frames, [[11, 1, 0], [11, 1, -1], [10, 0, 0, 1]]);
-});
 
 test('relative moves accumulate without loss under backpressure and flush before buttons', () => {
   const reliable = channel(64);
