@@ -77,6 +77,8 @@
   "gameMouse.hint": "{key} libère ou capture la souris",
   "gameMouse.releaseKey": "Touche de libération souris",
   "gameMouse.pressKey": "Appuyez…",
+  "gameMouse.sensitivity": "Sensibilité en jeu",
+  "gameMouse.resetSensitivity": "Rétablir la sensibilité de la souris en jeu à 100 %",
   "crosshair.label": "Viseur de la souris de jeu",
   "crosshair.thickness": "Épaisseur du viseur",
   "toolbar.keys": "Clavier",

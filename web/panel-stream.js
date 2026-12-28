@@ -1,6 +1,7 @@
 import { api } from './api.js';
 import { MAX_THICKNESS, styleCrosshair } from './crosshair.js';
 import { copyTextToClipboard } from './clipboard-data.js';
+import { MAX_SENSITIVITY, MIN_SENSITIVITY } from './game-mouse.js';
 import { t } from './i18n.js';
 import { canSwapCtrlCmd } from './input.js';
 import { recordShortcut, shortcutLabel } from './shortcut.js';
@@ -42,6 +43,41 @@ export function segmentedField(parent, label, choices, selected, onChange) {
   }
   row.append(el('span', label), group);
   parent.append(row);
+  return row;
+}
+
+function sensitivityField(mouse) {
+  const row = el('div', null, 'field rangeField');
+  const label = el('label', t('gameMouse.sensitivity'));
+  const range = el('input');
+  range.id = label.htmlFor = 'gameMouseSensitivity';
+  range.type = 'range';
+  range.min = String(MIN_SENSITIVITY);
+  range.max = String(MAX_SENSITIVITY);
+  range.step = '1';
+  const value = el('output');
+  value.htmlFor.add(range.id);
+  const reset = el('button', '↺', 'resetSensitivity');
+  reset.type = 'button';
+  reset.title = t('gameMouse.resetSensitivity');
+  reset.setAttribute('aria-label', reset.title);
+  const refresh = () => {
+    range.value = String(mouse.sensitivity);
+    value.textContent = range.value + '%';
+    range.setAttribute('aria-valuetext', value.textContent);
+    reset.disabled = mouse.sensitivity === 100;
+  };
+  range.oninput = () => {
+    mouse.setSensitivity(range.value);
+    refresh();
+  };
+  reset.onclick = () => {
+    mouse.setSensitivity(100);
+    refresh();
+    range.focus();
+  };
+  refresh();
+  row.append(label, range, value, reset);
   return row;
 }
 
@@ -122,7 +158,7 @@ export function renderStreamPanel({
       label();
     };
     row.append(el('span', t('gameMouse.releaseKey')), button);
-    content.append(row);
+    content.append(row, sensitivityField(input.gameMouse));
 
     const sizeRow = el('label', null, 'field rangeField');
     const range = el('input');

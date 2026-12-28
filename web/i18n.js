@@ -1,4 +1,4 @@
-export const I18N_VERSION = '021e5d634869';
+export const I18N_VERSION = '22bc7637f6d1';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -96,6 +96,8 @@ const EN_DICT = {
   "gameMouse.hint": "{key} releases or captures the mouse",
   "gameMouse.releaseKey": "Game mouse release key",
   "gameMouse.pressKey": "Press a key…",
+  "gameMouse.sensitivity": "Game sensitivity",
+  "gameMouse.resetSensitivity": "Reset game mouse sensitivity to 100%",
   "crosshair.label": "Game mouse crosshair",
   "crosshair.thickness": "Crosshair thickness",
   "toolbar.keys": "Keys",
@@ -184,6 +186,8 @@ const EN_DICT = {
   "update.failed": "Host update failed.",
 };
 
+// The staged viewer includes the fork's labels, which the upstream CDN doesn't serve.
+const GAME_LABELS = {};
 const packs = Object.create(null);
 const inFlight = new Map();
 const listeners = new Set();
@@ -321,7 +325,9 @@ if (currentLang !== 'en') {
 
 export function t(key, vars) {
   const table = packs[currentLang];
-  let text = (table && table[key]) ?? (Object.prototype.hasOwnProperty.call(EN_DICT, key) ? EN_DICT[key] : key);
+  let text = Object.prototype.hasOwnProperty.call(EN_DICT, key)
+    ? table?.[key] ?? GAME_LABELS[currentLang]?.[key] ?? EN_DICT[key]
+    : key;
   if (vars) {
     for (const [k, v] of Object.entries(vars)) {
       text = text.replaceAll('{' + k + '}', String(v));

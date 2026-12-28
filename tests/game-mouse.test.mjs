@@ -30,6 +30,69 @@ function setup() {
 }
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+test('game sensitivity preserves the original deltas at 100% and never scales menu motion', async () => {
+  const { mouse } = setup();
+  assert.equal(mouse.sensitivity, 100);
+  mouse.setArmed(true);
+  await settle();
+  assert.deepEqual(mouse.scaleMotion(2.5, -1.25), { dx: 2.5, dy: -1.25 });
+  mouse.setSensitivity(125);
+  assert.deepEqual(mouse.scaleMotion(12, -8), { dx: 15, dy: -10 });
+  mouse.toggle();
+  assert.deepEqual(mouse.scaleMotion(12, -8), { dx: 12, dy: -8 });
+});
+
+test('one-count game movements travel as far as a single large movement on both axes', () => {
+  const { mouse } = setup();
+  mouse.setArmed(true);
+  for (const percent of [25, 67, 95, 99, 100, 101, 125, 200]) {
+    mouse.setSensitivity(percent);
+    let x = 0, y = 0;
+    for (let i = 0; i < 100; i++) {
+      const { dx, dy } = mouse.scaleMotion(1, -1);
+      x += dx;
+      y += dy;
+    }
+    assert.equal(x, percent);
+    assert.equal(y, -percent);
+    assert.deepEqual(mouse.scaleMotion(-100, 100), { dx: -x, dy: -y });
+  }
+});
+
+test('fractional game motion cannot leak through a menu or a sensitivity change', async () => {
+  const { mouse } = setup();
+  mouse.setSensitivity(40);
+  mouse.setArmed(true);
+  await settle();
+  mouse.scaleMotion(1, 1);
+  mouse.toggle();
+  mouse.toggle();
+  await settle();
+  assert.equal(mouse.locked, true);
+  assert.deepEqual(mouse.scaleMotion(1, 1), { dx: 0, dy: 0 });
+  mouse.setSensitivity(30);
+  assert.deepEqual(mouse.scaleMotion(1, 1), { dx: 0, dy: 0 });
+  assert.deepEqual(mouse.scaleMotion(1, 1), { dx: 1, dy: 1 });
+});
+
+test('game mouse remembers a valid sensitivity and ignores malformed values', () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const saved = new Map();
+  const storage = { getItem: (k) => saved.get(k), setItem: (k, v) => saved.set(k, v) };
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
+  try {
+    setup().mouse.setSensitivity('105');
+    assert.equal(setup().mouse.sensitivity, 105);
+    for (const bad of ['NaN', '-5', '24', '201', '96.5', '']) {
+      saved.set('tailremote.gameMouseSensitivity', bad);
+      assert.equal(setup().mouse.sensitivity, 100);
+    }
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original);
+    else delete globalThis.localStorage;
+  }
+});
+
 test('game mouse captures when armed and releases when disarmed', async () => {
   const { mouse, events } = setup();
   assert.equal(mouse.wantsClick, false);

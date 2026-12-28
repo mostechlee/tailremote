@@ -573,6 +573,17 @@ def _minify_dir(web_dir: str, use_esbuild: bool = True, export_i18n_dir: str | N
             return 1
         if export_i18n_dir:
             _export_i18n_packs(packs, export_i18n_dir)
+        # The upstream CDN has no game mouse strings. Keep just those labels in the viewer.
+        i18n_js = os.path.join(web_dir, "i18n.js")
+        if os.path.isfile(i18n_js):
+            labels = {
+                lang: {k: v for k, v in json.loads(pack).items() if k.startswith(("gameMouse.", "crosshair."))}
+                for lang, pack in packs.items()
+            }
+            with open(i18n_js, encoding="utf-8") as f:
+                src = f.read()
+            with open(i18n_js, "w", encoding="utf-8") as f:
+                f.write(src.replace("const GAME_LABELS = {};", "const GAME_LABELS = " + json.dumps(labels, ensure_ascii=False) + ";"))
         shutil.rmtree(i18n_dir)
 
     bundled_js = False

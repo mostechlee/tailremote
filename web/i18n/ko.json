@@ -77,6 +77,8 @@
   "gameMouse.hint": "{key}로 마우스 해제/잠금",
   "gameMouse.releaseKey": "게임 마우스 해제 키",
   "gameMouse.pressKey": "키를 누르세요…",
+  "gameMouse.sensitivity": "게임 마우스 감도",
+  "gameMouse.resetSensitivity": "게임 마우스 감도를 100%로 초기화",
   "crosshair.label": "게임 마우스 크로스헤어",
   "crosshair.thickness": "크로스헤어 굵기",
   "toolbar.keys": "키보드",

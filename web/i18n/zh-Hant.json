@@ -77,6 +77,8 @@
   "gameMouse.hint": "按 {key} 釋放或重新鎖定滑鼠",
   "gameMouse.releaseKey": "遊戲滑鼠釋放鍵",
   "gameMouse.pressKey": "請按鍵…",
+  "gameMouse.sensitivity": "遊戲滑鼠靈敏度",
+  "gameMouse.resetSensitivity": "將遊戲滑鼠靈敏度重設為 100%",
   "crosshair.label": "遊戲滑鼠準星",
   "crosshair.thickness": "準星粗細",
   "toolbar.keys": "鍵盤",

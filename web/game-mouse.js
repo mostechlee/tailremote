@@ -1,8 +1,22 @@
+import { readStorage, writeStorage } from './api.js';
+
+const SENSITIVITY_KEY = 'tailremote.gameMouseSensitivity';
+export const MIN_SENSITIVITY = 25;
+export const MAX_SENSITIVITY = 200;
+
+function parseSensitivity(value) {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= MIN_SENSITIVITY && n <= MAX_SENSITIVITY ? n : 100;
+}
+
 // Game mouse: Pointer Lock capture so 3D games keep receiving motion past the screen edge.
 // Hosts that report a hidden cursor ('none') drive capture automatically once armed: capture while
 // the game hides the cursor, hand back the normal cursor when a menu shows it.
 export function createGameMouse({ stage, doc = document, onCapture, onRelease, onBrowserRelease, onChange }) {
   const supported = typeof stage.requestPointerLock === 'function';
+  let sensitivity = parseSensitivity(readStorage('localStorage', SENSITIVITY_KEY));
+  let remainderX = 0;
+  let remainderY = 0;
   let armed = false;
   let locked = false;
   let pending = false;
@@ -44,6 +58,7 @@ export function createGameMouse({ stage, doc = document, onCapture, onRelease, o
     if (next === locked) return;
     if (next) {
       locked = true;
+      remainderX = remainderY = 0;
       releasing = false;
       needsClick = true; // Stays true if the browser, not release(), ends the lock.
       onCapture?.();
@@ -60,6 +75,23 @@ export function createGameMouse({ stage, doc = document, onCapture, onRelease, o
     supported,
     get armed() { return armed; },
     get locked() { return locked; },
+    get sensitivity() { return sensitivity; },
+    setSensitivity(value) {
+      sensitivity = parseSensitivity(value);
+      remainderX = remainderY = 0;
+      writeStorage('localStorage', SENSITIVITY_KEY, String(sensitivity));
+    },
+    scaleMotion(dx, dy) {
+      if (!locked || sensitivity === 100) return { dx, dy };
+      // Keep hundredths between events so slow, single-count motion isn't lost.
+      const x = dx * sensitivity + remainderX;
+      const y = dy * sensitivity + remainderY;
+      const moveX = Math.round(x / 100);
+      const moveY = Math.round(y / 100);
+      remainderX = x - moveX * 100;
+      remainderY = y - moveY * 100;
+      return { dx: moveX, dy: moveY };
+    },
     // True when a click on the stage should capture the mouse instead of reaching the host.
     get wantsClick() { return supported && !locked && wantsCapture(); },
     capture,

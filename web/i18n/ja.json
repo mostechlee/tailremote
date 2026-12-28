@@ -77,6 +77,8 @@
   "gameMouse.hint": "{key}でマウスを解放／再キャプチャ",
   "gameMouse.releaseKey": "ゲームマウス解除キー",
   "gameMouse.pressKey": "キーを押す…",
+  "gameMouse.sensitivity": "ゲームのマウス感度",
+  "gameMouse.resetSensitivity": "ゲームのマウス感度を100%に戻す",
   "crosshair.label": "ゲームマウスの照準",
   "crosshair.thickness": "照準の太さ",
   "toolbar.keys": "キー",
