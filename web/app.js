@@ -307,6 +307,7 @@ function startViewer() {
     }
   }
   function onGameMouseChange() {
+    getCurrent()?.setGameMouseLocked?.(input.gameMouse.locked);
     refreshGameMouse();
     refreshCrosshair();
     if (input?.gameMouse.released) showGameMouseHint();

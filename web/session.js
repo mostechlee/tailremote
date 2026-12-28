@@ -502,6 +502,8 @@ export function initSession({
       };
       const jb = createJitterBufferController(pc, () => current === session);
       session.stopJb = jb.stop;
+      session.setGameMouseLocked = jb.setGameMouseLocked;
+      jb.setGameMouseLocked(Boolean(getInput?.()?.gameMouse.locked));
       const presentationWatchdog = createPresentationWatchdog({
         video,
         isSessionActive: () => current === session && session.pc?.connectionState === 'connected',

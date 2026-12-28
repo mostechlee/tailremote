@@ -421,9 +421,11 @@ export function createJitterBufferController(pc, isActive) {
   let videoReceiver = null;
   let videoTargetMs;
   let desiredVideoMs;
+  let gameMouseLocked = false;
   let timer = null;
-  const applyVideo = (ms) => {
-    desiredVideoMs = ms;
+  const applyVideo = () => {
+    // Keep tracking the network target during play, so unlock restores it immediately.
+    const ms = gameMouseLocked ? 0 : (desiredVideoMs ?? null);
     if (!videoReceiver || videoTargetMs === ms) return;
     try {
       if ('playoutDelayHint' in videoReceiver) videoReceiver.playoutDelayHint = ms === null ? null : ms / 1000;
@@ -456,10 +458,11 @@ export function createJitterBufferController(pc, isActive) {
       const pair = (selectedPairId && report.get?.(selectedPairId)) || fallbackPair;
       const rttMs = Number.isFinite(pair?.currentRoundTripTime) ? pair.currentRoundTripTime * 1000 : null;
       if (rttMs !== null) {
-        if (rttMs >= 80) applyVideo(50);
-        else if (rttMs >= 20) applyVideo(30);
-        else if (rttMs < 3) applyVideo(0);
-        else if (rttMs < 15) applyVideo(null);
+        if (rttMs >= 80) desiredVideoMs = 50;
+        else if (rttMs >= 20) desiredVideoMs = 30;
+        else if (rttMs < 3) desiredVideoMs = 0;
+        else if (rttMs < 15) desiredVideoMs = null;
+        if (desiredVideoMs !== undefined) applyVideo();
       }
     } catch {}
   };
@@ -476,7 +479,12 @@ export function createJitterBufferController(pc, isActive) {
     setReceiver(receiver) {
       videoReceiver = receiver || null;
       videoTargetMs = undefined;
-      if (videoReceiver && desiredVideoMs !== undefined) applyVideo(desiredVideoMs);
+      if (gameMouseLocked || desiredVideoMs !== undefined) applyVideo();
+    },
+    setGameMouseLocked(locked) {
+      if (gameMouseLocked === locked) return;
+      gameMouseLocked = locked;
+      applyVideo();
     },
     start() { schedule(200, 0); },
     stop,
