@@ -293,10 +293,17 @@ export function initSession({
       channel.binaryType = 'arraybuffer';
       let inputFailed = false;
       const mouseChannel = pc.createDataChannel('mouse', { ordered: false, maxRetransmits: 0 });
+      // Game motion must be reliable, but a delayed turn must not hold up a key release.
+      let gameChannel = null;
+      if (host.platform === 'windows' && !touchViewer && getInput()?.gameMouse?.supported) {
+        try {
+          gameChannel = pc.createDataChannel('game-mouse', { ordered: true });
+        } catch { /* Use the original input stream when an extra channel isn't available. */ }
+      }
       const session = {
         pc,
         isInputHealthy: () => !inputFailed && channel.readyState === 'open',
-        sendInput: inputSender(channel, mouseChannel),
+        sendInput: inputSender(channel, mouseChannel, gameChannel),
         sendRaw: (text) => {
           if (channel.readyState !== 'open') return false;
           channel.send(text);
@@ -309,13 +316,22 @@ export function initSession({
       };
       current = session;
       const recoverInput = () => {
-        if (current !== session) return;
+        if (current !== session || inputFailed) return;
         inputFailed = true;
         snapshotRtcStats(pc);
         scheduleAutoReconnect(t('conn.lost'));
       };
       channel.onclose = channel.onerror = recoverInput;
-      session.stopInputRecovery = () => { channel.onclose = channel.onerror = null; };
+      if (gameChannel) {
+        gameChannel.onclose = gameChannel.onerror = () => {
+          // A button may still be down on the host. A new session releases it.
+          if (session.sendInput.usesGameChannel()) recoverInput();
+        };
+      }
+      session.stopInputRecovery = () => {
+        channel.onclose = channel.onerror = null;
+        if (gameChannel) gameChannel.onclose = gameChannel.onerror = null;
+      };
       ov()?.startSlowConnectDiag(session);
       const onDisplayConfigChanged = onDisplayChange(session);
       const directionSwitched = (reason = t('conn.directionSwitched')) => {

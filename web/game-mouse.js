@@ -9,9 +9,8 @@ function parseSensitivity(value) {
 }
 
 // Each mode keeps its own fractional motion, even if button state changes between events.
-function createSensitivity(key, initial) {
-  const saved = readStorage('localStorage', key);
-  let percent = saved === null ? initial : parseSensitivity(saved);
+function createSensitivity(key) {
+  let percent = parseSensitivity(readStorage('localStorage', key));
   let remainderX = 0;
   let remainderY = 0;
   function clearMotion() {
@@ -44,8 +43,8 @@ function createSensitivity(key, initial) {
 // the game hides the cursor, hand back the normal cursor when a menu shows it.
 export function createGameMouse({ stage, doc = document, onCapture, onRelease, onBrowserRelease, onChange }) {
   const supported = typeof stage.requestPointerLock === 'function';
-  const sensitivity = createSensitivity('tailremote.gameMouseSensitivity', 100);
-  const rightSensitivity = createSensitivity('tailremote.gameMouseRightSensitivity', 95);
+  const sensitivity = createSensitivity('tailremote.gameMouseSensitivity');
+  const rightSensitivity = createSensitivity('tailremote.gameMouseRightSensitivity');
   let armed = false;
   let locked = false;
   let pending = false;

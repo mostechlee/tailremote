@@ -452,6 +452,39 @@ static void test_peer_max_message_size_enforcement(void)
     tailrtc_destroy(rtc);
 }
 
+static void test_game_mouse_gap_does_not_block_key_release(void)
+{
+    sctp_ep_t server;
+    sctp_ep_init(&server, 0);
+    uint32_t vtag;
+    uint8_t pkt[128];
+    uint64_t now = 1000;
+    handshake_synthetic_peer(server.sctp, server.wire, 1234, 500, now, &vtag, NULL, 1);
+    const uint8_t open[] = {3,0,0,0,0,0,0,0,0,10,0,0,'g','a','m','e','-','m','o','u','s','e'};
+    const uint8_t down[] = {5,0,0,4,'K','e','y','W'};
+    const uint8_t up[] = {6,0,0,4,'K','e','y','W'};
+    const uint8_t move[] = {11,0,1,0,2,0};
+    const uint8_t button[] = {10,0,2,0};
+    size_t n = build_data_pkt(pkt, sizeof(pkt), vtag, 500, 4, 0, 50, 3, open, sizeof(open));
+    CHECK(tailrtc_sctp_feed_packet(server.sctp, pkt, n, now) == 0);
+    CHECK(tailrtc_sctp_is_dc_open(server.sctp) == 0); /* No primary stream yet. */
+    n = build_data_pkt(pkt, sizeof(pkt), vtag, 501, 0, 0, 53, 3, down, sizeof(down));
+    CHECK(tailrtc_sctp_feed_packet(server.sctp, pkt, n, now) == 0);
+    /* A right-button release must wait for an earlier game-mouse move. W up must not. */
+    n = build_data_pkt(pkt, sizeof(pkt), vtag, 503, 4, 2, 53, 3, button, sizeof(button));
+    CHECK(tailrtc_sctp_feed_packet(server.sctp, pkt, n, now) == 0);
+    CHECK(server.ctx->msg_count == 1);
+    n = build_data_pkt(pkt, sizeof(pkt), vtag, 504, 0, 1, 53, 3, up, sizeof(up));
+    CHECK(tailrtc_sctp_feed_packet(server.sctp, pkt, n, now) == 0);
+    CHECK(server.ctx->msg_count == 2 && !memcmp(server.ctx->last_msg, up, sizeof(up)));
+    n = build_data_pkt(pkt, sizeof(pkt), vtag, 502, 4, 1, 53, 3, move, sizeof(move));
+    CHECK(tailrtc_sctp_feed_packet(server.sctp, pkt, n, now + 70) == 0);
+    CHECK(server.ctx->msg_count == 4);
+    CHECK(!memcmp(server.ctx->ordered_log[2], move, sizeof(move)));
+    CHECK(!memcmp(server.ctx->ordered_log[3], button, sizeof(button)));
+    sctp_ep_destroy(&server);
+}
+
 static void test_interactive_immediate_sack(void)
 {
     sctp_ep_t server;
@@ -461,8 +494,8 @@ static void test_interactive_immediate_sack(void)
     uint64_t now = 1000;
     uint32_t tsn = 100;
     handshake_synthetic_peer(server.sctp, server.wire, 1234, tsn, now, &vtag, cookie, 1);
-    const char *labels[] = {"input", "mouse", "bulk"};
-    for (uint16_t sid = 0; sid < 3; sid++) {
+    const char *labels[] = {"input", "mouse", "game-mouse", "bulk"};
+    for (uint16_t sid = 0; sid < 4; sid++) {
         uint8_t open[32] = {3};
         size_t label_len = strlen(labels[sid]);
         put_be16(open + 8, (uint16_t)label_len);
@@ -482,7 +515,7 @@ static void test_interactive_immediate_sack(void)
             CHECK(server.ctx->msg_count == before + 1);
             CHECK(server.ctx->last_msg_len == sizeof(move));
             CHECK(memcmp(server.ctx->last_msg, move, sizeof(move)) == 0);
-            if (sid < 2) {
+            if (sid < 3) {
                 CHECK(server.wire->head - server.wire->tail == 1);
                 pkt_slot_t *ack = &server.wire->pkts[server.wire->tail % WIRE_CAP];
                 CHECK(ack->data[12] == 3);
@@ -664,6 +697,7 @@ int main(void)
     test_sctp_bidirectional_loss_recovery();
     test_abort_vtag_validation();
     test_interactive_immediate_sack();
+    test_game_mouse_gap_does_not_block_key_release();
     test_cookie_echo_adversarial();
     test_fragment_mismatch_sack_hb_and_tsn_wrap();
     test_dtls_want_write_retry();

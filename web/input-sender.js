@@ -133,10 +133,13 @@ export function clearPendingWheel() {
   activeSender?.clearPendingWheel?.();
 }
 
-export function inputSender(channel, mouseChannel) {
+export function inputSender(channel, mouseChannel, gameChannel = null) {
   let pendingMove = null;
   let pendingWheel = null;
   let pendingRelMove = null;
+  // Pin moves, clicks and scrolling to one ordered stream for the entire capture.
+  let relChannel = channel;
+  let relativeStarted = false;
   let lastRelMoveTime = -Infinity;
   let relMoveTimer = 0;
   let pointerSeq = 0;
@@ -315,11 +318,11 @@ export function inputSender(channel, mouseChannel) {
     lastSentOnReliable = true;
     unreliableSinceBarrier = false;
   }
-  // Relative (game mouse) motion uses the ordered reliable channel: a lost delta would skew the camera.
+  // Keep all game deltas reliable. The ordinary mouse channel can drop hover events.
   function flushRelMove(force = false) {
-    if (!pendingRelMove || channel.readyState !== 'open') return;
+    if (!pendingRelMove || relChannel.readyState !== 'open') return;
     if (!force) {
-      if ((channel.bufferedAmount || 0) > 0) return;
+      if ((relChannel.bufferedAmount || 0) > 0) return;
       const wait = MOVE_BASE_INTERVAL_MS - (performance.now() - lastRelMoveTime);
       if (wait > 0.05) {
         if (!relMoveTimer) {
@@ -344,7 +347,7 @@ export function inputSender(channel, mouseChannel) {
     pendingRelMove.dx -= dx;
     pendingRelMove.dy -= dy;
     lastRelMoveTime = performance.now();
-    channel.send(view.buffer);
+    relChannel.send(view.buffer);
   }
   function clearRelMove() {
     pendingRelMove = null;
@@ -370,7 +373,7 @@ export function inputSender(channel, mouseChannel) {
       return;
     }
     flushRelMove(true);
-    channel.send(new Uint8Array([
+    relChannel.send(new Uint8Array([
       BIN_MOUSE_BUTTON_REL, (event.modifiers || 0) & 0xff, (event.button || 0) & 0xff, event.action === 'down' ? 1 : 0,
     ]));
   }
@@ -384,7 +387,7 @@ export function inputSender(channel, mouseChannel) {
     wheelView.setUint16(5, hasCoords ? toU16(event.y) : 0, true);
     wheelView.setFloat32(7, event.dx || 0, true);
     wheelView.setFloat32(11, event.dy || 0, true);
-    channel.send(wheelBuf);
+    (event.relative ? relChannel : channel).send(wheelBuf);
     if (hasCoords) {
       lastSentX = -1;
       lastSentY = -1;
@@ -454,8 +457,10 @@ export function inputSender(channel, mouseChannel) {
     sendMove(target, ev);
   }
   function flushWheel(force = false) {
-    if (!pendingWheel || channel.readyState !== 'open') return;
-    if (!force && (channel.bufferedAmount || 0) > 0) return;
+    if (!pendingWheel) return;
+    const target = pendingWheel.relative ? relChannel : channel;
+    if (target.readyState !== 'open') return;
+    if (!force && (target.bufferedAmount || 0) > 0) return;
     if (wheelPaceTimer) {
       clearTimeout(wheelPaceTimer);
       wheelPaceTimer = 0;
@@ -463,6 +468,14 @@ export function inputSender(channel, mouseChannel) {
     const ev = pendingWheel;
     pendingWheel = null;
     sendWheel(ev);
+  }
+  if (gameChannel) {
+    gameChannel.bufferedAmountLowThreshold = 0;
+    gameChannel.onbufferedamountlow = () => {
+      if (relChannel !== gameChannel || channel.readyState !== 'open') return;
+      if (pendingWheel?.relative) flushWheel();
+      flushRelMove();
+    };
   }
   channel.onbufferedamountlow = () => {
     if (lastRelSendStart > 0) {
@@ -558,12 +571,26 @@ export function inputSender(channel, mouseChannel) {
   }
   const sender = (event) => {
     if (channel.readyState === 'open') activeSender = sender;
-    if (event.type === 'pointer' && event.relative) {
+    if (event.relative) {
       if (channel.readyState !== 'open') return false;
-      sendRelative(event);
-      return true;
+      // Capture starts with a zero-delta move. A late channel may take over on the
+      // next capture, never between a button press and its release.
+      if (!relativeStarted || (event.action === 'move' && !event.buttons && !event.dx && !event.dy)) {
+        if (relChannel === channel && gameChannel?.readyState === 'open') {
+          flushRelMove(true);
+          flushWheel(true);
+          relChannel = gameChannel;
+        }
+        relativeStarted = true;
+      }
+      if (relChannel.readyState !== 'open') return false;
+      if (event.type === 'pointer') {
+        sendRelative(event);
+        return true;
+      }
     }
-    flushRelMove(true);
+    const independentKey = event.type === 'key' && relChannel !== channel;
+    if (!independentKey) flushRelMove(true);
     if (event.type === 'pointer' && event.action === 'move') {
       const target = moveChannel(event);
       if (target.readyState !== 'open') return false;
@@ -589,6 +616,7 @@ export function inputSender(channel, mouseChannel) {
       flushMoveReliable();
       if (
         pendingWheel &&
+        Boolean(pendingWheel.relative) === Boolean(event.relative) &&
         pendingWheel.modifiers === event.modifiers &&
         (pendingWheel.pixel !== false) === (event.pixel !== false)
       ) {
@@ -597,7 +625,7 @@ export function inputSender(channel, mouseChannel) {
         flushWheel(true);
         pendingWheel = event;
       }
-      if ((channel.bufferedAmount || 0) === 0) {
+      if (((event.relative ? relChannel : channel).bufferedAmount || 0) === 0) {
         flushWheel();
       } else if (!wheelPaceTimer) {
         wheelPaceTimer = setTimeout(() => {
@@ -622,7 +650,7 @@ export function inputSender(channel, mouseChannel) {
       event.code.length <= 255
     ) {
       flushMoveReliable();
-      flushWheel(true);
+      if (!independentKey || !pendingWheel?.relative) flushWheel(true);
       sendKey(event);
     } else if (event.type === 'magnify') {
       flushMoveReliable();
@@ -658,6 +686,7 @@ export function inputSender(channel, mouseChannel) {
     return true;
   };
   sender.cancelPending = cancelPending;
+  sender.usesGameChannel = () => relChannel !== channel;
   sender.clearPendingWheel = () => {
     pendingWheel = null;
     if (wheelPaceTimer) {

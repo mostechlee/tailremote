@@ -510,7 +510,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
       if (gameMouse.locked) {
         event.preventDefault();
         // No coordinates: the host scrolls in place instead of warping the cursor.
-        send({ type: 'wheel', dx: event.deltaX * unit, dy: event.deltaY * unit, modifiers: modifiers(event) });
+        send({ type: 'wheel', relative: true, dx: event.deltaX * unit, dy: event.deltaY * unit, modifiers: modifiers(event) });
         return;
       }
       const p = pointAt(event.clientX, event.clientY);

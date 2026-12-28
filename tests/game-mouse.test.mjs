@@ -46,7 +46,7 @@ test('only captured right-button motion uses the separate sensitivity', async ()
   const { mouse } = setup();
   mouse.setArmed(true);
   await settle();
-  assert.deepEqual(mouse.scaleMotion(100, -200, true), { dx: 95, dy: -190 });
+  assert.deepEqual(mouse.scaleMotion(100, -200, true), { dx: 100, dy: -200 });
   assert.deepEqual(mouse.scaleMotion(100, -200, false), { dx: 100, dy: -200 });
   mouse.sensitivity.set(110);
   mouse.rightSensitivity.set(90);
@@ -60,6 +60,7 @@ test('alternating right-button and normal motion retains separate fractional cou
   const { mouse } = setup();
   mouse.setArmed(true);
   mouse.sensitivity.set(83);
+  mouse.rightSensitivity.set(95);
   let normal = 0, held = 0;
   for (let i = 0; i < 100; i++) {
     held += mouse.scaleMotion(-1, 0, true).dx;
@@ -238,6 +239,54 @@ function channel(bufferedAmount = 0) {
   };
 }
 const rel = (action, extra) => ({ type: 'pointer', relative: true, action, modifiers: 0, ...extra });
+
+test('WASD releases bypass backed-up camera turns without dropping movement or reordering clicks', () => {
+  const input = channel();
+  const hover = channel();
+  const game = channel(64);
+  const send = inputSender(input, hover, game);
+  send(rel('down', { button: 2 }));
+  for (const code of ['KeyW', 'KeyA', 'KeyS', 'KeyD']) {
+    send({ type: 'key', action: 'down', code });
+    for (let i = 0; i < 50; i++) send(rel('move', { dx: 1, dy: -2, buttons: 2 }));
+    send({ type: 'key', action: 'up', code });
+    const [down, up] = input.frames.slice(-2);
+    assert.equal(down[0], 5);
+    assert.equal(up[0], 6);
+    assert.equal(String.fromCharCode(...up.slice(4)), code);
+    assert.deepEqual(game.frames, [[10, 0, 2, 1]]);
+  }
+  game.bufferedAmount = 0;
+  game.onbufferedamountlow();
+  send({ type: 'wheel', relative: true, dx: 0, dy: 25 });
+  send(rel('up', { button: 2 }));
+  assert.deepEqual(game.frames.map(f => f[0]), [10, 11, 4, 10]);
+  assert.deepEqual(game.frames[1], [11, 200, -400]);
+  assert.deepEqual(game.frames[3], [10, 0, 2, 0]);
+  assert.equal(hover.frames.length, 0);
+  assert.equal(input.frames.length, 8);
+});
+
+test('a late game channel never splits a click, and menu clicks stay on the primary stream', () => {
+  const input = channel();
+  const game = channel();
+  game.readyState = 'connecting';
+  const send = inputSender(input, channel(), game);
+  send(rel('move', { dx: 0, dy: 0 }));
+  send(rel('down', { button: 2 }));
+  game.readyState = 'open';
+  send(rel('move', { dx: 15, dy: 3, buttons: 2 }));
+  send(rel('up', { button: 2 }));
+  assert.equal(send.usesGameChannel(), false);
+  assert.deepEqual(input.frames, [[10, 0, 2, 1], [11, 15, 3], [10, 0, 2, 0]]);
+  send(rel('move', { dx: 0, dy: 0 }));
+  send(rel('down', { button: 0 }));
+  send(rel('up', { button: 0 }));
+  assert.equal(send.usesGameChannel(), true);
+  assert.deepEqual(game.frames, [[10, 0, 0, 1], [10, 0, 0, 0]]);
+  send({ type: 'pointer', action: 'down', button: 0, x: 0.5, y: 0.5 });
+  assert.equal(input.frames.at(-1)[0], 2);
+});
 
 test('relative moves accumulate without loss under backpressure and flush before buttons', () => {
   const reliable = channel(64);

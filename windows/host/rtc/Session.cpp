@@ -155,7 +155,7 @@ void Session::onTargetBitrateCb(void* ud, uint32_t bps) {
 
 void Session::onDataChannelOpenCb(void* ud, const char* label) {
     auto* self = static_cast<Session*>(ud);
-    if (label && std::strcmp(label, "mouse") == 0) return;
+    if (label && (std::strcmp(label, "mouse") == 0 || std::strcmp(label, "game-mouse") == 0)) return;
     self->dcOpen_.store(true);
     // Capture starts before the channel opens, so a game's hidden cursor may already be known.
     self->sendCursorShape(self->cursorShape_.load());

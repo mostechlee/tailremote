@@ -285,14 +285,15 @@ static void sctp_dispatch_message(tailrtc_sctp_t *sctp,
                 memcpy(label, data + 12u, copy_n);
                 label[copy_n] = '\0';
 
+                int mouse_stream = strcmp(label, "mouse") == 0 || strcmp(label, "game-mouse") == 0;
                 if (stream_id < SCTP_MAX_STREAMS) {
-                    if (strcmp(label, "input") == 0 || strcmp(label, "mouse") == 0) {
+                    if (strcmp(label, "input") == 0 || mouse_stream) {
                         sctp->bulk_streams &= ~(UINT64_C(1) << stream_id);
                     } else {
                         sctp->bulk_streams |= UINT64_C(1) << stream_id;
                     }
                 }
-                if (strcmp(label, "mouse") != 0) {
+                if (!mouse_stream) {
                     if (!atomic_load_explicit(&sctp->dc_open_atomic, memory_order_acquire) ||
                         strcmp(label, "input") == 0) {
                         atomic_store_explicit(&sctp->dc_stream_id_atomic, stream_id, memory_order_release);
